@@ -1,0 +1,34 @@
+# Garmin 课表同步 MVP
+
+仅处理单次跑步训练，使用现有锁定版本 `garminconnect 0.3.7` 的 `upload_workout`、`get_workouts`、`get_workout_by_id`、`schedule_workout`、`get_scheduled_workouts`。接口是非官方接口，中国区账号的实际写入尚需验证。本变更不修改现有活动同步、CI、凭据或依赖。
+
+## 1. 无账号试运行
+
+```bash
+uv sync --frozen
+uv run python -m backend.sync_garmin.workout_sync examples/garmin/5k-baseline.json
+uv run python -m unittest discover -s tests -p test_workout_sync.py -v
+```
+
+试运行显示完整 Garmin 请求 JSON，不读取凭据、不联网。示例为 2026-12-26 的控制强度 5 km 基准测试，总距 7.5 km（1.5 km 热身 + 5 km 测试 + 1 km 放松），末公里由体感控制。仅在充分恢复、无雨、空气质量与路况适合时执行。
+
+## 2. 在本地验证中国区真实写入
+
+使用已经由本项目生成且有效的本地 `garmin_tokens.json`，保存在仓库外的私人目录，文件权限 0600；不要将 Token 粘贴到聊天、日志、命令参数、仓库或 Actions Cache。运行前暂停其他使用同一 refresh token 的同步进程，防止轮换冲突。没有有效本地 Token 时先按现有认证模块建立一次授权；不要通过读取其他系统的凭据来取得 Token。
+
+```bash
+uv run python -m backend.sync_garmin.workout_sync examples/garmin/5k-baseline.json \
+  --is-cn --tokenstore "$HOME/.garminconnect/garmin_tokens.json" --apply
+```
+
+替换路径为实际本地 Token 文件。`--apply` 才会修改 Garmin 账号，且只创建/安排指定的课表。会先查询课表库及日历，再读回已创建课表验证距离、配速和步骤，最后核对日历；成功输出 `calendarVerified: true`，手表同步仍需本人检查。
+
+打开 Garmin Connect 日历 → 12月26日，检查 5 个阶段及配速区间，手动同步 Forerunner 255，再在手表进入 跑步 → Training → Workouts 或训练日历确认。课表名称由日期、计划ID和内容指纹构成（RUN-...），描述包含基准测试标题。
+
+## 3. 幂等和边界
+
+相同课表再次运行时复用已有模板，并检查已有排期；不同版本、重复模板、无法识别的日历响应均停止，不自动更新或删除既有训练。上传或排期请求报错时先检查 Connect 实际状态；网络错误可能发生在服务端已写入后。序列化执行，不支持并发下发。MVP 支持距离/时间及配速范围，暂未支持重复组、心率目标、力量课或训练取消的自动同步。原始计划文字不自动推断训练约束，支持从 runing 的 plans.json 中显式指定单个包含 workout 字段的跑步任务，例如：`uv run python -m backend.sync_garmin.workout_sync ../runing/plans.json --task-id w52-5`。增加 `--apply` 及相同的认证参数才实际下发。
+
+后续在私有持久化存储中统一认证并串行读写；待中国区实测成功再启用自动化。现有 Actions Cache 保存认证文件的做法应迁移，避免敏感信息进入缓存。
+
+参考：[Garmin Connect 0.3.7](https://github.com/cyberjunky/python-garminconnect/tree/0.3.7)、[GitHub Cache 安全说明](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)。

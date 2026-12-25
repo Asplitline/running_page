@@ -1,0 +1,16 @@
+{
+  "id": "w52-5",
+  "date": "2026-12-26",
+  "title": "5 km速度基准测试（暂定）",
+  "distanceKm": 7.5,
+  "workout": {
+    "sport": "running",
+    "steps": [
+      {"type": "warmup", "distanceKm": 1.5, "pace": ["6:15", "7:00"]},
+      {"type": "run", "distanceKm": 1, "pace": ["5:15", "5:20"]},
+      {"type": "run", "distanceKm": 3, "pace": ["5:00", "5:10"]},
+      {"type": "run", "distanceKm": 1},
+      {"type": "cooldown", "distanceKm": 1}
+    ]
+  }
+}
