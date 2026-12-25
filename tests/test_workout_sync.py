@@ -67,7 +67,7 @@ class WorkoutSyncTest(unittest.TestCase):
         self.assertAlmostEqual(steps[2]["targetValueOne"], 1000 / 310)
         self.assertAlmostEqual(steps[2]["targetValueTwo"], 1000 / 300)
         self.assertEqual(steps[3]["targetType"]["workoutTargetTypeId"], 1)
-        self.assertEqual(payload["workoutName"], "12月26日 5km速度测试")
+        self.assertEqual(payload["workoutName"], "12.26 测试5K")
         self.assertTrue(payload["description"].splitlines()[-1].startswith(prefix))
         self.assertEqual(payload, build_workout(sample())[2])
 
@@ -118,9 +118,19 @@ class WorkoutSyncTest(unittest.TestCase):
         api.schedule_workout(42, str(day))
         result = sync_workout(api, sample())
         self.assertEqual(result["workoutId"], 42)
-        self.assertEqual(result["workoutName"], "12月26日 5km速度测试")
+        self.assertEqual(result["workoutName"], "12.26 测试5K")
         self.assertTrue(result["calendarVerified"])
         sync_workout(api, sample())
+        self.assertEqual((api.uploads, api.schedules, api.updates), (1, 1, 1))
+
+    def test_previous_display_name_renamed_in_place(self):
+        api = FakeGarmin()
+        day, _, payload = build_workout(sample())
+        api.upload_workout(payload | {"workoutName": "12月26日 5km速度测试"})
+        api.schedule_workout(42, str(day))
+        result = sync_workout(api, sample())
+        self.assertEqual(result["workoutId"], 42)
+        self.assertEqual(result["workoutName"], "12.26 测试5K")
         self.assertEqual((api.uploads, api.schedules, api.updates), (1, 1, 1))
 
     def test_unowned_name_collision_stops(self):

@@ -163,7 +163,7 @@ def build_workout(plan):
     label = plan.get("displayName", title)
     if not isinstance(label, str) or not label.strip() or "\n" in label:
         raise ValueError("A nonempty single-line displayName is required")
-    name = f"{day.month}月{day.day}日 {label.strip()}"
+    name = f"{day:%m.%d} {label.strip()}"
     return (
         day,
         prefix,
@@ -228,7 +228,7 @@ def sync_workout(api, plan):
     day, prefix, payload = build_workout(plan)
     name = payload["workoutName"]
     identity = payload["description"].splitlines()[-1]
-    date_prefix = f"{day.month}月{day.day}日 "
+    date_prefixes = (f"{day:%m.%d} ", f"{day.month}月{day.day}日 ")
     # Fail closed if pagination doesn't terminate or the response format changes.
     matches = []
     for offset in range(0, 10000, 100):
@@ -240,7 +240,7 @@ def sync_workout(api, plan):
             if current_name.startswith(prefix):
                 matches.append((row, current_name))
                 continue
-            if current_name.startswith(date_prefix) or prefix in (
+            if current_name.startswith(date_prefixes) or prefix in (
                 row.get("description") or ""
             ):
                 detail = api.get_workout_by_id(int(row["workoutId"]))
