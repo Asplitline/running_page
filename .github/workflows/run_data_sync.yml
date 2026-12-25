@@ -3,6 +3,15 @@ name: Run Data Sync
 on:
   workflow_dispatch:
     inputs:
+      workout_action:
+        description: '佳明课表: none=活动同步, preview=离线预览, apply=真实下发12/26测试课表'
+        type: choice
+        required: true
+        default: none
+        options:
+          - none
+          - preview
+          - apply
       dry_run:
         description: '试运行:只验证同步能否跑通,跳过 commit/push(不污染仓库)'
         type: boolean
@@ -31,15 +40,49 @@ env:
   BUILD_GH_PAGES: true # If you do not need GitHub Page please set it to `false`
 
 jobs:
+  workout_preview:
+    name: Preview Garmin workout (offline)
+    if: github.event_name == 'workflow_dispatch' && inputs.workout_action == 'preview'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate and preview 5 km workout
+        run: |
+          python -m unittest discover -s tests -p test_workout_sync.py -v
+          python -m backend.sync_garmin.workout_sync examples/garmin/5k-baseline.json
+
   sync:
     name: Sync
+    if: github.event_name != 'workflow_dispatch' || inputs.workout_action != 'preview'
     runs-on: ubuntu-latest
+    # All jobs using the same rotating Garmin CN token must share this group.
+    concurrency:
+      group: garmin-cn-token
+      cancel-in-progress: false
+      queue: max
     outputs:
       SAVE_DATA_IN_GITHUB_CACHE: ${{ steps.set_output.outputs.SAVE_DATA_IN_GITHUB_CACHE }}
       DATA_CACHE_PREFIX: ${{ steps.set_output.outputs.DATA_CACHE_PREFIX }}
       BUILD_GH_PAGES: ${{ steps.set_output.outputs.BUILD_GH_PAGES }}
 
     steps:
+      - name: Validate manual workout mode
+        if: github.event_name == 'workflow_dispatch' && inputs.workout_action == 'apply'
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [[ "$GITHUB_REF" != 'refs/heads/master' || "$DRY_RUN" == 'true' ]]; then
+            echo '::error::Workout apply requires master and dry_run=false. Use preview for a read-only test.'
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
@@ -58,7 +101,7 @@ jobs:
           uv sync --frozen
 
       - name: Cache Data Files
-        if: env.SAVE_DATA_IN_GITHUB_CACHE == 'true'
+        if: env.SAVE_DATA_IN_GITHUB_CACHE == 'true' && inputs.workout_action != 'apply'
         uses: actions/cache@v4
         with:
           path: |
@@ -223,6 +266,7 @@ jobs:
       # 走 --tokenstore 文件模式:库会在 token 快过期时自动刷新并回写文件,
       # 轮换出的新 refresh token 由后续 cache 步骤带到下次运行。
       - name: Run sync Garmin CN script
+        if: inputs.workout_action != 'apply'
         env:
           # 账密可选:token 文件损坏/被 API 拒时作为降级通道。
           # 注意 CI 里账密登录可能触发 MFA 而卡死,所以它是应急而非常规路径。
@@ -235,17 +279,25 @@ jobs:
           uv run python -m backend.sync_garmin.sync \
             --tokenstore .garmin_token/garmin_tokens.json --is-cn --only-run
 
+      - name: Apply Garmin 5 km workout (CN)
+        if: github.event_name == 'workflow_dispatch' && inputs.workout_action == 'apply'
+        run: |
+          set -euo pipefail
+          chmod 600 .garmin_token/garmin_tokens.json
+          uv run python -m backend.sync_garmin.workout_sync examples/garmin/5k-baseline.json \
+            --is-cn --tokenstore .garmin_token/garmin_tokens.json --apply
+
       # 无条件回存:即使同步失败,刷新出的新 token 也必须留下 ——
       # 否则下次运行还是拿旧串,同一个错误会一直重复。
       - name: Save Garmin token cache
-        if: always()
+        if: always() && steps.token_cache.outcome == 'success'
         uses: actions/cache/save@v4
         with:
           path: .garmin_token
           key: ${{ env.TOKEN_CACHE_PREFIX }}-${{ github.run_id }}
 
       - name: Push new runs
-        if: env.SAVE_DATA_IN_GITHUB_CACHE != 'true' && github.event.inputs.dry_run != 'true'
+        if: inputs.workout_action != 'apply' && env.SAVE_DATA_IN_GITHUB_CACHE != 'true' && github.event.inputs.dry_run != 'true'
         run: |
           set -euo pipefail
           git config --local user.email 'action@github.com'
@@ -285,7 +337,7 @@ jobs:
           echo "BUILD_GH_PAGES=$BUILD_GH_PAGES" >> "$GITHUB_OUTPUT"
 
   publish_github_pages:
-    if: needs.sync.result == 'success' && needs.sync.outputs.BUILD_GH_PAGES == 'true'
+    if: inputs.workout_action != 'apply' && needs.sync.result == 'success' && needs.sync.outputs.BUILD_GH_PAGES == 'true'
     name: Build and publish Github Pages
     uses: ./.github/workflows/gh-pages.yml
     with:
