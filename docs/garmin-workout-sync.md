@@ -31,4 +31,18 @@ uv run python -m backend.sync_garmin.workout_sync examples/garmin/5k-baseline.js
 
 后续在私有持久化存储中统一认证并串行读写；待中国区实测成功再启用自动化。现有 Actions Cache 保存认证文件的做法应迁移，避免敏感信息进入缓存。
 
+## 4. GitHub Actions 手动测试（中国区）
+
+在 [Run Data Sync](https://github.com/Asplitline/running_page/actions/workflows/run_data_sync.yml) 页面选择 **Run workflow**，分支选 `master`：
+
+| `workout_action` | 执行内容 |
+| --- | --- |
+| `none`（默认） | 保留正常活动同步流程 |
+| `preview` | 运行离线测试、输出课表 JSON，不加载 Garmin Token |
+| `apply` | 复用既有中国区 Token，仅下发仓库内的 12/26 测试课表，验证云端日历 |
+
+真实下发时保持 `dry_run=false`，选 `apply`。先执行 `preview` 完成参数核查，再手动执行 `apply`。不支持通过工作流输入任意路径或任意课表。真实模式不执行活动下载、数据提交或 Pages 发布。成功日志应有 `calendarVerified: true`；手表仍需通过 Garmin Connect 同步并人工检查。
+
+活动同步与真实课表下发共用 `garmin-cn-token` 并发组，按队列串行运行。测试复用原有 Secret、Token 文件与缓存流程；没有新增凭据存储或扩大权限。原有 Actions Cache 存储明文认证文件的风险仍存在，后续应迁移至安全持久化存储（并轮换旧凭据），此 PR 不改变现有认证机制。非 GitHub Actions 的本地同步仍须避免与工作流同时刷新同一 Token。
+
 参考：[Garmin Connect 0.3.7](https://github.com/cyberjunky/python-garminconnect/tree/0.3.7)、[GitHub Cache 安全说明](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)。
