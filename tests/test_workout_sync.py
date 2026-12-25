@@ -14,7 +14,7 @@ class FakeGarmin:
     def __init__(self):
         self.workouts = []
         self.calendar = []
-        self.uploads = self.schedules = 0
+        self.uploads = self.schedules = self.updates = 0
         self.bad_readback = False
         self.bad_calendar = False
         self.drop_schedule = False
@@ -32,6 +32,14 @@ class FakeGarmin:
         row = copy.deepcopy(payload) | {"workoutId": 42}
         self.workouts.append(row)
         return {"workoutId": 42}
+
+    def update_workout(self, workout_id, payload):
+        self.updates += 1
+        for i, row in enumerate(self.workouts):
+            if row["workoutId"] == workout_id:
+                self.workouts[i] = copy.deepcopy(payload)
+                return self.workouts[i]
+        raise KeyError(workout_id)
 
     def get_workout_by_id(self, workout_id):
         row = copy.deepcopy(
@@ -59,7 +67,8 @@ class WorkoutSyncTest(unittest.TestCase):
         self.assertAlmostEqual(steps[2]["targetValueOne"], 1000 / 310)
         self.assertAlmostEqual(steps[2]["targetValueTwo"], 1000 / 300)
         self.assertEqual(steps[3]["targetType"]["workoutTargetTypeId"], 1)
-        self.assertTrue(payload["workoutName"].startswith(prefix))
+        self.assertEqual(payload["workoutName"], "12月26日 5km速度测试")
+        self.assertTrue(payload["description"].splitlines()[-1].startswith(prefix))
         self.assertEqual(payload, build_workout(sample())[2])
 
     def test_select_weekly_plan_task(self):
@@ -96,7 +105,31 @@ class WorkoutSyncTest(unittest.TestCase):
         self.assertTrue(result["calendarVerified"])
         self.assertFalse(result["deviceSyncVerified"])
         sync_workout(api, sample())
-        self.assertEqual((api.uploads, api.schedules), (1, 1))
+        self.assertEqual((api.uploads, api.schedules, api.updates), (1, 1, 0))
+
+    def test_legacy_workout_renamed_in_place(self):
+        api = FakeGarmin()
+        day, _, payload = build_workout(sample())
+        old_name = payload["description"].splitlines()[-1]
+        self.assertEqual(old_name, "RUN-20261226-w52-5-0818612737")
+        api.upload_workout(
+            payload | {"workoutName": old_name, "description": sample()["title"]}
+        )
+        api.schedule_workout(42, str(day))
+        result = sync_workout(api, sample())
+        self.assertEqual(result["workoutId"], 42)
+        self.assertEqual(result["workoutName"], "12月26日 5km速度测试")
+        self.assertTrue(result["calendarVerified"])
+        sync_workout(api, sample())
+        self.assertEqual((api.uploads, api.schedules, api.updates), (1, 1, 1))
+
+    def test_unowned_name_collision_stops(self):
+        api = FakeGarmin()
+        _, _, payload = build_workout(sample())
+        api.upload_workout(payload | {"description": "Other workout"})
+        with self.assertRaises(RuntimeError):
+            sync_workout(api, sample())
+        self.assertEqual((api.uploads, api.schedules, api.updates), (1, 0, 0))
 
     def test_revision_stops_without_mutation(self):
         api = FakeGarmin()
