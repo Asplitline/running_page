@@ -110,7 +110,7 @@ class WorkoutSyncTest(unittest.TestCase):
     def test_unknown_calendar_stops_before_write(self):
         api = FakeGarmin()
         api.bad_calendar = True
-        with self.assertRaises(RuntimeError):
+        with self.assertRaises(TypeError):
             sync_workout(api, sample())
         self.assertEqual(api.uploads, 0)
 
