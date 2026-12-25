@@ -159,13 +159,17 @@ def build_workout(plan):
         ensure_ascii=False,
         allow_nan=False,
     )
-    name = prefix + hashlib.sha256(stable.encode()).hexdigest()[:10]
+    identity = prefix + hashlib.sha256(stable.encode()).hexdigest()[:10]
+    label = plan.get("displayName", title)
+    if not isinstance(label, str) or not label.strip() or "\n" in label:
+        raise ValueError("A nonempty single-line displayName is required")
+    name = f"{day.month}月{day.day}日 {label.strip()}"
     return (
         day,
         prefix,
         {
             "workoutName": name,
-            "description": title,
+            "description": f"{title}\n{identity}",
             "sportType": dict(SPORT),
             "estimatedDurationInSecs": round(estimated),
             "workoutSegments": [
@@ -220,36 +224,67 @@ def calendar_entries(api, day):
 
 
 def sync_workout(api, plan):
-    """Create or reuse one exact workout, then schedule once. Never delete or replace."""
+    """Create or reuse one workout, migrating only its display name and description."""
     day, prefix, payload = build_workout(plan)
     name = payload["workoutName"]
+    identity = payload["description"].splitlines()[-1]
+    date_prefix = f"{day.month}月{day.day}日 "
     # Fail closed if pagination doesn't terminate or the response format changes.
     matches = []
     for offset in range(0, 10000, 100):
         page = api.get_workouts(start=offset, limit=100)
         if not isinstance(page, list):
             raise TypeError("Unexpected workout list response; refusing to write")
-        matches.extend(
-            w
-            for w in page
-            if isinstance(w.get("workoutName"), str)
-            and w["workoutName"].startswith(prefix)
-        )
+        for row in page:
+            current_name = row.get("workoutName") or ""
+            if current_name.startswith(prefix):
+                matches.append((row, current_name))
+                continue
+            if current_name.startswith(date_prefix) or prefix in (
+                row.get("description") or ""
+            ):
+                detail = api.get_workout_by_id(int(row["workoutId"]))
+                markers = [
+                    line
+                    for line in (detail.get("description") or "").splitlines()
+                    if line.startswith(prefix)
+                ]
+                if markers:
+                    matches.append((detail, markers[0]))
+                elif current_name == name:
+                    raise RuntimeError("Workout name already exists; inspect manually")
         if len(page) < 100:
             break
     else:
         raise RuntimeError("Workout list exceeds scan limit; refusing to write")
-    if len(matches) > 1 or (matches and matches[0]["workoutName"] != name):
+    if len(matches) > 1 or (matches and matches[0][1] != identity):
         raise RuntimeError(
             "Earlier/duplicate revision exists; reconcile manually before syncing"
         )
     entries = calendar_entries(api, day)  # preflight calendar before any write
     if matches:
-        workout_id = int(matches[0]["workoutId"])
+        workout_id = int(matches[0][0]["workoutId"])
+        current = api.get_workout_by_id(workout_id)
+        current_marker = (current.get("description") or "").splitlines()[-1:]
+        if current["workoutName"] != identity and current_marker != [identity]:
+            raise RuntimeError("Workout identity changed; inspect manually")
+        verify_workout(payload | {"workoutName": current["workoutName"]}, current)
+        if (
+            current["workoutName"] != name
+            or current.get("description") != payload["description"]
+        ):
+            updated = current | {
+                "workoutName": name,
+                "description": payload["description"],
+            }
+            api.update_workout(workout_id, updated)
     else:
         created = api.upload_workout(payload)
         workout_id = int(created["workoutId"])
-    verify_workout(payload, api.get_workout_by_id(workout_id))
+    actual = api.get_workout_by_id(workout_id)
+    verify_workout(payload, actual)
+    if (actual.get("description") or "").splitlines()[-1:] != [identity]:
+        raise RuntimeError("Workout identity not verified; inspect manually")
 
     def matched(items):
         return [
