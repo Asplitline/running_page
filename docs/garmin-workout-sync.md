@@ -23,7 +23,7 @@ uv run python -m backend.sync_garmin.workout_sync examples/garmin/5k-baseline.js
 
 替换路径为实际本地 Token 文件。`--apply` 才会修改 Garmin 账号，且只创建/安排指定的课表。会先查询课表库及日历，再读回已创建课表验证距离、配速和步骤，最后核对日历；成功输出 `calendarVerified: true`，手表同步仍需本人检查。
 
-打开 Garmin Connect 日历 → 12月26日，检查 5 个阶段及配速区间，手动同步 Forerunner 255，再在手表进入 跑步 → Training → Workouts 或训练日历确认。课表名称使用日期和可读的训练标题（可选 `displayName`），例如 `12月26日 5km速度测试`。原有 RUN- 日期、计划ID与内容指纹保存在描述末行，供重复下发识别。
+打开 Garmin Connect 日历 → 12月26日，检查 5 个阶段及配速区间，手动同步 Forerunner 255，再在手表进入 跑步 → Training → Workouts 或训练日历确认。课表名称采用 `MM.DD 训练类型+距离`（可选 `displayName` 指定短标题），例如 `12.26 测试5K`、`12.29 轻松跑8K`、`12.31 节奏跑6K`、`01.03 长距离15K`、`01.05 间歇6×800m`。原有 RUN- 日期、计划ID与内容指纹保存在描述末行，供重复下发识别。
 
 ## 3. 幂等和边界
 
@@ -53,4 +53,4 @@ uv run python -m backend.sync_garmin.workout_sync examples/garmin/5k-baseline.js
 - 工作流复用中国区认证，先读课表列表和日历，再写入、回读训练和安排日期；真实下发模式跳过活动下载和页面发布。
 - [成功运行](https://github.com/Asplitline/running_page/actions/runs/51747993501)：`Apply Garmin 5 km workout (CN)` 成功，`calendarVerified=true`，训练日期 2026-12-26；`deviceSyncVerified=false` 表示脚本无法验证手表端。
 - 手机 Garmin Connect → 日历 → 12 月 26 日，或 更多 → 训练和计划 → 训练课程；同步 Forerunner 255。用户已确认接收成功。
-- 原始名称为 `RUN-20261226-w52-5-0818612737`。改名版本合并后再次执行同一 `apply`，应复用原训练 ID、保留步骤和日历，名称变为 `12月26日 5km速度测试`。真实改名需核对成功日志和手机、手表刷新结果。
+- 原始名称为 `RUN-20261226-w52-5-0818612737`，旧可读名称 `12月26日 5km速度测试` 亦兼容。改名版本合并后再次执行同一 `apply`，应复用原训练 ID、保留步骤和日历，名称变为 `12.26 测试5K`。真实改名需核对成功日志和手机、手表刷新结果。
