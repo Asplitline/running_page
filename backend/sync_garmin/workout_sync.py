@@ -215,7 +215,7 @@ def calendar_entries(api, day):
     if not isinstance(response, dict) or not isinstance(
         response.get("calendarItems"), list
     ):
-        raise RuntimeError("Unexpected calendar response; refusing to write")
+        raise TypeError("Unexpected calendar response; refusing to write")
     return response["calendarItems"]
 
 
@@ -228,7 +228,7 @@ def sync_workout(api, plan):
     for offset in range(0, 10000, 100):
         page = api.get_workouts(start=offset, limit=100)
         if not isinstance(page, list):
-            raise RuntimeError("Unexpected workout list response; refusing to write")
+            raise TypeError("Unexpected workout list response; refusing to write")
         matches.extend(
             w
             for w in page
