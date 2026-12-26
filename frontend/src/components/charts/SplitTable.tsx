@@ -1,12 +1,15 @@
-import { useState } from 'react';
 import type { SplitPace, SplitHeartRate } from '@/data/types';
 import { formatPace } from '@/lib/format';
 import { hrZoneOf } from '@/design/tokens';
 
 // 逐公里分段表格 — 对齐老前端 DayActivitySplitPanel：公里/配速/心率三列，
-// 5 行一页+上一页/下一页，标记全场最快配速行、最高心率行。
+// 5 行一页，标记全场最快配速行、最高心率行。
+// 翻页控件单独导出：表格放在整卡链接里时，按钮必须留在链接外面。
 
 const SPLIT_PAGE_SIZE = 5;
+
+export const splitPageCount = (rowCount: number): number =>
+  Math.ceil(rowCount / SPLIT_PAGE_SIZE);
 
 interface Row {
   km: number;
@@ -18,11 +21,15 @@ interface Props {
   splitPaces: SplitPace[];
   splitHeartRates: SplitHeartRate[] | null;
   hrMax: number;
+  page: number; // 从 0 起
 }
 
-export const SplitTable = ({ splitPaces, splitHeartRates, hrMax }: Props) => {
-  const [page, setPage] = useState(0);
-
+export const SplitTable = ({
+  splitPaces,
+  splitHeartRates,
+  hrMax,
+  page,
+}: Props) => {
   if (!splitPaces.length) {
     return <p className="text-sm text-[var(--color-ink-3)]">无分段数据</p>;
   }
@@ -51,7 +58,6 @@ export const SplitTable = ({ splitPaces, splitHeartRates, hrMax }: Props) => {
     return best;
   }, null);
 
-  const totalPages = Math.max(1, Math.ceil(rows.length / SPLIT_PAGE_SIZE));
   const paged = rows.slice(
     page * SPLIT_PAGE_SIZE,
     page * SPLIT_PAGE_SIZE + SPLIT_PAGE_SIZE
@@ -105,31 +111,40 @@ export const SplitTable = ({ splitPaces, splitHeartRates, hrMax }: Props) => {
           );
         })}
       </div>
-      {totalPages > 1 && (
-        <div className="mt-2 flex items-center justify-center gap-3 font-mono text-xs text-[var(--color-ink-3)]">
-          <button
-            type="button"
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
-            disabled={page === 0}
-            aria-label="上一页分段"
-            className="rounded-[var(--radius-sm)] px-2 py-1 disabled:opacity-30"
-          >
-            ←
-          </button>
-          <span className="tnum">
-            {page + 1} / {totalPages}
-          </span>
-          <button
-            type="button"
-            onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-            disabled={page >= totalPages - 1}
-            aria-label="下一页分段"
-            className="rounded-[var(--radius-sm)] px-2 py-1 disabled:opacity-30"
-          >
-            →
-          </button>
-        </div>
-      )}
     </div>
   );
 };
+
+export const SplitPager = ({
+  page,
+  totalPages,
+  onPage,
+}: {
+  page: number;
+  totalPages: number;
+  onPage: (page: number) => void;
+}) => (
+  <div className="flex items-center justify-center gap-3 font-mono text-xs text-[var(--color-ink-3)]">
+    <button
+      type="button"
+      onClick={() => onPage(page - 1)}
+      disabled={page === 0}
+      aria-label="上一页分段"
+      className="rounded-[var(--radius-sm)] px-2 py-1 disabled:opacity-30"
+    >
+      ←
+    </button>
+    <span className="tnum">
+      {page + 1} / {totalPages}
+    </span>
+    <button
+      type="button"
+      onClick={() => onPage(page + 1)}
+      disabled={page >= totalPages - 1}
+      aria-label="下一页分段"
+      className="rounded-[var(--radius-sm)] px-2 py-1 disabled:opacity-30"
+    >
+      →
+    </button>
+  </div>
+);
