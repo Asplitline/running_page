@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import type { Activity } from '@/data/types';
+import type { Activity, DailyMetric } from '@/data/types';
 import HeroBanner from './HeroBanner';
 
 const runOn = (date: string, km: number): Activity =>
@@ -16,14 +16,17 @@ const runOn = (date: string, km: number): Activity =>
     average_heartrate: null,
   }) as Activity;
 
-const renderHero = (activities: Activity[]) =>
+const renderHero = (
+  activities: Activity[],
+  metric: DailyMetric | null = null
+) =>
   render(
     <MemoryRouter>
       <HeroBanner
         activities={activities}
         year={2026}
         tracks={0}
-        metric={null}
+        metric={metric}
       />
     </MemoryRouter>
   );
@@ -86,5 +89,35 @@ describe('HeroBanner 连续打卡', () => {
     ]);
     const cell = screen.getByText('当前连续 · 最长 2 周').parentElement;
     expect(cell?.textContent).toBe('1 周当前连续 · 最长 2 周按天最长连续 2 天');
+  });
+});
+
+describe('HeroBanner 训练状态', () => {
+  const withStatus = (label: string): DailyMetric => ({
+    date: '2026-06-15',
+    vo2max: null,
+    vo2max_precise: null,
+    training_status: 2,
+    training_status_label: label,
+    weekly_training_load: null,
+  });
+
+  it.each([
+    ['UNPRODUCTIVE_2', '效率不佳'],
+    ['PRODUCTIVE_10', '高效训练'],
+    ['DETRAINING', '训练中断'],
+  ])('%s 显示为佳明中文名称 %s', (label, text) => {
+    renderHero([runOn('2026-06-15', 5)], withStatus(label));
+    const cell = screen.getByText('训练状态').parentElement;
+    expect(cell?.textContent).toBe(`${text}训练状态`);
+  });
+
+  it('不认识的状态不显示，避免露出原始值', () => {
+    const { container } = renderHero(
+      [runOn('2026-06-15', 5)],
+      withStatus('SOMETHING_NEW_1')
+    );
+    expect(container.textContent).not.toContain('SOMETHING_NEW');
+    expect(screen.queryByText('训练状态')).toBeNull();
   });
 });

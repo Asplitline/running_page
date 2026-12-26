@@ -69,6 +69,6 @@ export interface DailyMetric {
   vo2max: number | null;
   vo2max_precise: number | null;
   training_status: number | null; // 佳明原始枚举值
-  training_status_label: string | null; // 如 "productive"
+  training_status_label: string | null; // 如 "UNPRODUCTIVE_2"
   weekly_training_load: number | null;
 }

@@ -8,7 +8,7 @@ export const LOG_VIEWS = ['day', 'month', 'year', 'total'] as const;
 export type Section = (typeof SECTIONS)[number];
 export type LogView = (typeof LOG_VIEWS)[number];
 
-// 日视图每次多显示的条数。24 能被 2 列和 4 列整除，末行不留缺口
+// 日视图每次多显示的条数。24 能被 2、3、4 列整除，末行不留缺口
 export const RUNS_PER_PAGE = 24;
 
 export interface AnalysisQuery extends RunFilter {
