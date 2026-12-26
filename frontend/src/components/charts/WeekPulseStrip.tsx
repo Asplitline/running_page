@@ -1,7 +1,7 @@
 import { heatLevel } from '@/lib/stats';
 import { Tooltip } from '@/components/ui/Tooltip';
 
-// 全年周脉冲 — 53 格,一格一个 ISO 周,按周里程着色。
+// 全年周脉冲 — 一格一个自然周(全年 53 或 54 格),按周里程着色。
 // 与月度柱图的区别:柱图按月聚合会把"连跑 3 周 + 停 1 周"抹平成一个月均值,
 // 这条保留周级颗粒,断档(空白格)与连续段(连片深色)直接可见。
 // 也就是叙事句子里"29 周里有跑动"那句话的图形证据。
@@ -20,7 +20,7 @@ const weekLevel = (km: number): 0 | 1 | 2 | 3 | 4 | 5 =>
   heatLevel(km / 4);
 
 interface Props {
-  weeks: number[]; // 定长 53,下标 0 = 第 1 周
+  weeks: number[]; // 下标 0 = 含 1 月 1 日的那周
 }
 
 const QUARTER_START_WEEK = [1, 14, 27, 40];
@@ -52,7 +52,7 @@ export const WeekPulseStrip = ({ weeks }: Props) => (
         <span
           key={w}
           className="absolute font-mono text-[9px] text-[var(--color-ink-3)]"
-          style={{ left: `${((w - 1) / 53) * 100}%` }}
+          style={{ left: `${((w - 1) / weeks.length) * 100}%` }}
         >
           {QUARTER_LABEL[i]}
         </span>

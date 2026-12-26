@@ -376,8 +376,8 @@ describe('trainingLogPersonalRecords', () => {
 });
 
 describe('yearlyLog 周脉冲与年度补充维度', () => {
-  it('weekPulse 定长 53,按 ISO 周累计里程', () => {
-    // 2024-01-03 是 ISO 第 1 周(周三),2024-01-10 是第 2 周
+  it('weekPulse 按自然周累计里程', () => {
+    // 2024-01-01 是周一:01-03 在第 1 周,01-10 在第 2 周
     const [y] = yearlyLog([
       mk({ run_id: 1, distance: 5000, start_date_local: '2024-01-03 08:00:00' }),
       mk({ run_id: 2, distance: 3000, start_date_local: '2024-01-04 08:00:00' }),
@@ -406,6 +406,53 @@ describe('yearlyLog 周脉冲与年度补充维度', () => {
       mk({ run_id: 4, start_date_local: '2024-03-10 08:00:00' }), // 断档后重新开始
     ]);
     expect(y.longestStreakDays).toBe(3);
+  });
+
+  it('跨 ISO 年的年初与年末各归各位,不串到脉冲条另一头', () => {
+    // 2024-12-30 属于 ISO 2025-W1,2027-01-01 属于 ISO 2026-W53
+    const [y2024] = yearlyLog([
+      mk({ run_id: 1, distance: 5000, start_date_local: '2024-01-01 08:00:00' }),
+      mk({ run_id: 2, distance: 7000, start_date_local: '2024-12-30 08:00:00' }),
+    ]);
+    expect(y2024.weekPulse[0]).toBe(5);
+    expect(y2024.weekPulse[y2024.weekPulse.length - 1]).toBe(7);
+    expect(y2024.activeWeeks).toBe(2);
+
+    const [y2027] = yearlyLog([
+      mk({ run_id: 3, distance: 5000, start_date_local: '2027-01-01 08:00:00' }),
+      mk({ run_id: 4, distance: 7000, start_date_local: '2027-01-04 08:00:00' }),
+    ]);
+    expect(y2027.weekPulse.slice(0, 2)).toEqual([5, 7]);
+  });
+
+  it('横跨 54 个自然周的年份不丢最后一周', () => {
+    // 2012 是闰年且 1 月 1 日为周日,12 月 31 日落在第 54 周
+    const [y] = yearlyLog([
+      mk({ run_id: 1, distance: 5000, start_date_local: '2012-01-01 08:00:00' }),
+      mk({ run_id: 2, distance: 7000, start_date_local: '2012-12-31 08:00:00' }),
+    ]);
+    expect(y.weekPulse).toHaveLength(54);
+    expect(y.weekPulse[53]).toBe(7);
+  });
+
+  it('longestStreakDays 不受夏令时切换影响', () => {
+    vi.stubEnv('TZ', 'America/New_York');
+    try {
+      // 确认时区真的生效:2024-03-10 当天只有 23 小时
+      const dayMs =
+        new Date('2024-03-11T00:00:00').getTime() -
+        new Date('2024-03-10T00:00:00').getTime();
+      expect(dayMs).toBe(23 * 3_600_000);
+
+      const [y] = yearlyLog(
+        ['09', '10', '11', '12'].map((d, i) =>
+          mk({ run_id: i + 1, start_date_local: `2024-03-${d} 08:00:00` })
+        )
+      );
+      expect(y.longestStreakDays).toBe(4);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('prev 同比:里程差、配速秒差(负=更快)', () => {

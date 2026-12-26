@@ -231,10 +231,10 @@ export interface YearLog extends PeriodMetrics {
 
   // ---- 补充维度 (卡片扩展信息用) ----
   elevationGainM: number; // 全年累计爬升(米);无爬升数据的活动按 0 计
-  activeWeeks: number; // 有跑步记录的自然周数(ISO 周)
+  activeWeeks: number; // 有跑步记录的自然周数(周一起始)
   longestStreakDays: number; // 全年最长连跑天数
   peakMonth: { month: number; km: number } | null; // 里程最高的月份
-  weekPulse: number[]; // 全年 53 个 ISO 周的周里程(下标 0=第1周),无跑动为 0
+  weekPulse: number[]; // 全年每个自然周的里程(53 或 54 项,下标 0=含 1 月 1 日的那周),无跑动为 0
 
   // ---- 同比 (与前一个有数据的年份对比;最早一年为 null) ----
   prev: YearComparison | null;
@@ -249,35 +249,30 @@ export interface YearComparison {
   prBySecondsDelta: Map<string, number>; // PB key -> 秒差(负数=今年更快)
 }
 
+// 日期转 UTC 天序号。日历运算不能用本地时间戳:夏令时切换日只有 23 或 25 小时。
+const utcDayIndex = (dateStr: string): number =>
+  Date.parse(`${dateStr}T00:00:00Z`) / 86_400_000;
+
 // 全年最长连跑天数:按去重后的日期序列找连续自然日。
 const longestDailyStreak = (dates: Set<string>): number => {
-  const sorted = [...dates].sort();
+  const days = [...dates].map(utcDayIndex).sort((a, b) => a - b);
   let longest = 0;
   let cur = 0;
-  let prevTs: number | null = null;
-  for (const d of sorted) {
-    const ts = new Date(`${d}T00:00:00`).getTime();
-    cur = prevTs !== null && ts - prevTs === 86_400_000 ? cur + 1 : 1;
+  days.forEach((day, i) => {
+    cur = i > 0 && day - days[i - 1] === 1 ? cur + 1 : 1;
     longest = Math.max(longest, cur);
-    prevTs = ts;
-  }
+  });
   return longest;
 };
 
-// ISO 周序号:用于统计"全年有多少周在跑"。
-const isoWeekKey = (dateStr: string): string => {
-  const d = new Date(`${dateStr}T00:00:00`);
-  const target = new Date(d.getTime());
-  // ISO: 周四决定归属年
-  target.setDate(target.getDate() + 3 - ((d.getDay() + 6) % 7));
-  const firstThursday = new Date(target.getFullYear(), 0, 4);
-  firstThursday.setDate(
-    firstThursday.getDate() + 3 - ((firstThursday.getDay() + 6) % 7)
+// 该日是当年第几个自然周(周一起始,从 0 开始;年初年末可能不足 7 天)。
+// 不用 ISO 周号:它会把年初年末的几天划给相邻年份。
+const weekIndexInYear = (dateStr: string): number => {
+  const jan1 = `${dateStr.slice(0, 4)}-01-01`;
+  const jan1Weekday = (new Date(`${jan1}T00:00:00Z`).getUTCDay() + 6) % 7; // 0=周一
+  return Math.floor(
+    (utcDayIndex(dateStr) - utcDayIndex(jan1) + jan1Weekday) / 7
   );
-  const week =
-    1 +
-    Math.round((target.getTime() - firstThursday.getTime()) / (7 * 86_400_000));
-  return `${target.getFullYear()}-W${week}`;
 };
 
 const compareYears = (cur: YearLog, prev: YearLog): YearComparison => {
@@ -314,12 +309,17 @@ export const yearlyLog = (activities: Activity[]): YearLog[] => {
 
     let elevation = 0;
     const dayKeys = new Set<string>();
-    const weekKeys = new Set<string>();
+    const activeWeekIndexes = new Set<number>();
+    const weekPulse = new Array<number>(
+      weekIndexInYear(`${year}-12-31`) + 1
+    ).fill(0);
     for (const a of yearRuns) {
       elevation += a.elevation_gain ?? 0;
       const day = a.start_date_local.slice(0, 10);
       dayKeys.add(day);
-      weekKeys.add(isoWeekKey(day));
+      const week = weekIndexInYear(day);
+      activeWeekIndexes.add(week);
+      weekPulse[week] += a.distance / 1000;
     }
 
     const monthlyChartValues = [...monthlyMap.entries()].map(
@@ -330,14 +330,6 @@ export const yearlyLog = (activities: Activity[]): YearLog[] => {
       km: number;
     } | null>((best, m) => (m.km > 0 && (!best || m.km > best.km) ? m : best), null);
 
-    // 周脉冲:按 ISO 周号累计里程。年内周号 1~53,补齐成定长数组便于渲染。
-    const weekPulse = new Array(53).fill(0) as number[];
-    for (const a of yearRuns) {
-      const key = isoWeekKey(a.start_date_local.slice(0, 10));
-      const wk = Number(key.split('-W')[1]);
-      if (wk >= 1 && wk <= 53) weekPulse[wk - 1] += a.distance / 1000;
-    }
-
     return {
       year,
       ...computePeriodMetrics(yearRuns),
@@ -345,7 +337,7 @@ export const yearlyLog = (activities: Activity[]): YearLog[] => {
       weekPulse: weekPulse.map((v) => Math.round(v * 10) / 10),
       personalRecords: trainingLogPersonalRecords(yearRuns),
       elevationGainM: Math.round(elevation),
-      activeWeeks: weekKeys.size,
+      activeWeeks: activeWeekIndexes.size,
       longestStreakDays: longestDailyStreak(dayKeys),
       peakMonth,
       prev: null,
