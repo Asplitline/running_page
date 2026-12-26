@@ -20,11 +20,3 @@ export const activities = (real ?? sample) as unknown as Activity[];
 // 按 run_id 定位单条 (详情页用)
 export const getActivityById = (runId: number): Activity | undefined =>
   activities.find((a) => a.run_id === runId);
-
-// 按开始时间倒序 (最近在前)
-export const activitiesByDateDesc = (): Activity[] =>
-  [...activities].sort(
-    (a, b) =>
-      new Date(b.start_date_local).getTime() -
-      new Date(a.start_date_local).getTime()
-  );
