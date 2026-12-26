@@ -98,7 +98,7 @@ export const DayLogPanel = ({
       ) : (
         <div
           ref={listRef}
-          className="mt-4 grid grid-cols-1 items-start gap-3 sm:grid-cols-2 lg:grid-cols-4"
+          className="mt-4 grid grid-cols-1 items-start gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
         >
           {shown.map((a) => (
             <DayLogCard key={a.run_id} activity={a} />

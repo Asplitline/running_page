@@ -50,3 +50,20 @@ export const formatClock = (totalSeconds: number): string => {
 // 公里数 → 千分位字符串 (用于总览大数字，如 2192 → "2,192")
 export const formatKm = (km: number): string =>
   km.toLocaleString('en-US', { maximumFractionDigits: 1 });
+
+// 佳明训练状态 → 中文，名称取自佳明官方中文手册
+const TRAINING_STATUS_TEXT: Record<string, string> = {
+  PEAKING: '巅峰状态',
+  PRODUCTIVE: '高效训练',
+  MAINTAINING: '维持效果',
+  RECOVERY: '恢复训练',
+  UNPRODUCTIVE: '效率不佳',
+  STRAINED: '紧绷',
+  OVERREACHING: '过度训练',
+  DETRAINING: '训练中断',
+  NO_STATUS: '无状态',
+};
+
+// "UNPRODUCTIVE_2" → "效率不佳"。末尾数字是佳明内部的文案编号；不认识的状态返回 null
+export const formatTrainingStatus = (raw: string | null): string | null =>
+  raw === null ? null : TRAINING_STATUS_TEXT[raw.replace(/_\d+$/, '')] ?? null;

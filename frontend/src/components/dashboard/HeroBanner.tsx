@@ -9,7 +9,12 @@ import {
   ANNUAL_GOAL_KM,
 } from '@/lib/stats';
 import { personalRecords } from '@/lib/analytics';
-import { formatKm, formatClock, formatPace } from '@/lib/format';
+import {
+  formatKm,
+  formatClock,
+  formatPace,
+  formatTrainingStatus,
+} from '@/lib/format';
 
 // 首页英雄区 — 里程为核，逐年为证。总里程撑全场 + 年度目标进度环 + 数据条 + 三年逐年对比。
 // 全页只允许这里的总里程用巨型字号 (clamp 64-120)：视线落点只能有一个，
@@ -233,6 +238,9 @@ const HeroBanner = ({ activities, year, tracks, metric }: Props) => {
   const monthDelta = deltaText(month.km, month.prevKm);
   const pbs = personalRecords(activities);
   const fullPb = pbs.find((p) => p.key === 'full');
+  const trainingStatus = formatTrainingStatus(
+    metric?.training_status_label ?? null
+  );
 
   // 年度目标进度
   const goalPct = s.thisYearKm / ANNUAL_GOAL_KM;
@@ -319,9 +327,7 @@ const HeroBanner = ({ activities, year, tracks, metric }: Props) => {
           {metric?.vo2max != null && (
             <Cell value={String(metric.vo2max)} label="VO2Max" />
           )}
-          {metric?.training_status_label != null && (
-            <Cell value={metric.training_status_label} label="训练状态" />
-          )}
+          {trainingStatus && <Cell value={trainingStatus} label="训练状态" />}
         </div>
       </div>
 
