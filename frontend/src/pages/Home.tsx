@@ -1,17 +1,11 @@
 import { Link } from 'react-router-dom';
 import { activities } from '@/data/activities';
 import { latestDailyMetric } from '@/data/dailyMetrics';
-import {
-  activeDays,
-  weeklyVolume,
-  thisWeekKm,
-  tracksWithGpsCount,
-} from '@/lib/stats';
+import { weeklyVolume, thisWeekKm, tracksWithGpsCount } from '@/lib/stats';
 import { formatKm } from '@/lib/format';
 import { TooltipProvider } from '@/components/ui/Tooltip';
 import HeroBanner from '@/components/dashboard/HeroBanner';
-import HeatmapCalendar from '@/components/dashboard/HeatmapCalendar';
-import HeatLegend from '@/components/dashboard/HeatLegend';
+import HeatmapSection from '@/components/dashboard/HeatmapSection';
 import LatestRunPanel from '@/components/dashboard/LatestRunPanel';
 import NextGoalsPanel from '@/components/dashboard/NextGoalsPanel';
 import { WeeklyVolumeChart } from '@/components/charts/WeeklyVolumeChart';
@@ -55,7 +49,6 @@ const latestDate = (): string =>
 
 const Home = () => {
   const year = latestYear();
-  const days = activeDays(activities, year);
   const throughDate = latestDate();
 
   return (
@@ -86,32 +79,9 @@ const Home = () => {
         />
 
         {/* L2 — 坚持横幅：热力图满宽。去 shadow/去卡壳，仅用 border 划区，
-            整体密度低于英雄区，视觉上退为支撑材料。
-            满宽是热力图的物理需求：单行画完整年需约 760px，塞进任何分栏轨道
-            都会在常见视宽下装不下。组件内部按容器宽度自适应分段，不再溢出。 */}
+            整体密度低于英雄区，视觉上退为支撑材料。 */}
         <section className="mt-10 border-t border-[var(--color-line)] pt-8">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-3">
-            <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
-              <p className="eyebrow">坚持 · 全年热力</p>
-              <span className="flex items-end gap-2.5 leading-[0.9]">
-                <span className="tnum text-3xl font-extrabold tracking-tight text-[var(--color-ink)]">
-                  {days}
-                </span>
-                <span className="text-sm font-semibold text-[var(--color-ink-3)]">
-                  天活跃 · {year}
-                </span>
-              </span>
-            </div>
-            {/* 图例移到标题行：原先埋在热力图下方紧贴分割线，9px 字读不到 */}
-            <HeatLegend />
-          </div>
-          <div className="mt-4">
-            <HeatmapCalendar
-              activities={activities}
-              year={year}
-              throughDate={throughDate}
-            />
-          </div>
+          <HeatmapSection activities={activities} throughDate={throughDate} />
         </section>
 
         {/* 节律 + 目标。原「峰值 · 个人最佳」栏已移除：PB 在分析页有全档，

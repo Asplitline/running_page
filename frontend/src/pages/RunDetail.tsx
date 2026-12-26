@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import type { MouseEvent, ReactNode } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { getActivityById } from '@/data/activities';
 import type { CadenceTrend } from '@/data/types';
 import {
@@ -77,6 +77,27 @@ const Card = ({
   </section>
 );
 
+// 从站内点进来的后退一步，来源页的筛选和滚动位置都还在；直接打开链接的没有来源，回首页
+const BackLink = ({ className }: { className: string }) => {
+  const navigate = useNavigate();
+  const cameFromApp = useLocation().key !== 'default';
+
+  const onClick = (e: MouseEvent) => {
+    // 带修饰键是要在新标签打开，交给浏览器
+    if (!cameFromApp || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+      return;
+    }
+    e.preventDefault();
+    navigate(-1);
+  };
+
+  return (
+    <Link to="/" onClick={onClick} className={className}>
+      ← 返回
+    </Link>
+  );
+};
+
 const RunDetail = () => {
   const { id } = useParams<{ id: string }>();
   const activity = id ? getActivityById(Number(id)) : undefined;
@@ -86,12 +107,7 @@ const RunDetail = () => {
       <main className="w-full px-6 py-16 sm:px-10 lg:px-16">
         <p className="eyebrow">Not Found</p>
         <h1 className="text-2xl font-bold">未找到这次跑步</h1>
-        <Link
-          to="/"
-          className="mt-4 inline-block text-[var(--color-ink-2)] hover:text-[var(--color-accent)]"
-        >
-          ← 返回
-        </Link>
+        <BackLink className="mt-4 inline-block text-[var(--color-ink-2)] hover:text-[var(--color-accent)]" />
       </main>
     );
   }
@@ -113,12 +129,7 @@ const RunDetail = () => {
   return (
     <TooltipProvider delayDuration={100}>
       <main className="w-full px-6 py-12 sm:px-10 lg:px-16">
-        <Link
-          to="/"
-          className="font-mono text-xs text-[var(--color-ink-2)] hover:text-[var(--color-accent)]"
-        >
-          ← 返回
-        </Link>
+        <BackLink className="font-mono text-xs text-[var(--color-ink-2)] hover:text-[var(--color-accent)]" />
 
         <header className="mt-4">
           <p className="tnum font-mono text-xs uppercase tracking-wide text-[var(--color-ink-3)]">

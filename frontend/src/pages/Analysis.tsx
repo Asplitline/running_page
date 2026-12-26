@@ -1,6 +1,5 @@
-import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { activities } from '@/data/activities';
 import {
   personalRecords,
@@ -9,15 +8,19 @@ import {
 } from '@/lib/analytics';
 import { acwr } from '@/lib/stats';
 import {
-  dailyActivities,
-  monthlyLog,
-  yearlyLog,
-  lifetimeLog,
-} from '@/lib/trainingLog';
+  IN_PAGE_NAV,
+  parseAnalysisQuery,
+  patchAnalysisQuery,
+  type AnalysisQuery,
+  type LogView,
+  type Section,
+} from '@/lib/pageQuery';
+import { runYears } from '@/lib/runArchive';
+import { monthlyLog, yearlyLog, lifetimeLog } from '@/lib/trainingLog';
 import { formatClock, formatDateDots, formatPace, toKm } from '@/lib/format';
 import { EfficiencyTrend } from '@/components/charts/EfficiencyTrend';
 import { PaceHrScatter } from '@/components/charts/PaceHrScatter';
-import { DayLogCard } from '@/components/dashboard/trainingLog/DayLogCard';
+import { DayLogPanel } from '@/components/dashboard/trainingLog/DayLogPanel';
 import { MonthLogPanel } from '@/components/dashboard/trainingLog/MonthLogPanel';
 import { YearLogPanel } from '@/components/dashboard/trainingLog/YearLogPanel';
 import { TotalLogPanel } from '@/components/dashboard/trainingLog/TotalLogPanel';
@@ -26,6 +29,7 @@ import { Tabs } from '@/components/ui/Tabs';
 import { TooltipProvider } from '@/components/ui/Tooltip';
 
 // 分析页 — 训练档案 (日/月/年/总多视图) + 里程碑时间轴 + 深度分析 (PB/效率趋势/散点/ACWR)。
+// 分区、视图和筛选都存在 URL 查询参数里，刷新、后退、分享链接都能回到同一状态。
 
 // ACWR 区间判读：<0.8 负荷不足，0.8~1.3 理想，1.3~1.5 偏高，>1.5 风险升高
 const acwrTone = (value: number): { label: string; color: string } => {
@@ -71,16 +75,27 @@ const Card = ({
   </section>
 );
 
-const TRAINING_LOG_TABS = [
+const TRAINING_LOG_TABS: { value: LogView; label: string }[] = [
   { value: 'day', label: '日' },
   { value: 'month', label: '月' },
   { value: 'year', label: '年' },
   { value: 'total', label: '总' },
 ];
 
-const TrainingLog = () => {
-  const [logView, setLogView] = useState('day');
-  const days = dailyActivities(activities);
+type PatchQuery = (
+  patch: Partial<AnalysisQuery>,
+  options?: { replace?: boolean }
+) => void;
+
+const TrainingLog = ({
+  query,
+  filterYears,
+  onPatch,
+}: {
+  query: AnalysisQuery;
+  filterYears: number[];
+  onPatch: PatchQuery;
+}) => {
   const months = monthlyLog(activities);
   const years = yearlyLog(activities);
   const lifetime = lifetimeLog(activities);
@@ -88,21 +103,20 @@ const TrainingLog = () => {
   return (
     <Tabs
       items={TRAINING_LOG_TABS}
-      value={logView}
-      onValueChange={setLogView}
+      value={query.view}
+      onValueChange={(view) => onPatch({ view: view as LogView })}
       ariaLabel="训练档案视图切换"
       variant="underline"
     >
       <Tabs.Panel value="day">
-        {days.length === 0 ? (
-          <p className="text-sm text-[var(--color-ink-3)]">暂无跑步记录</p>
-        ) : (
-          <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {days.map((a) => (
-              <DayLogCard key={a.run_id} activity={a} />
-            ))}
-          </div>
-        )}
+        <DayLogPanel
+          activities={activities}
+          years={filterYears}
+          query={query}
+          onFilter={onPatch}
+          // 展开更多不算一步，后退应直接离开列表而不是一批批收起
+          onShow={(show) => onPatch({ show }, { replace: true })}
+        />
       </Tabs.Panel>
       <Tabs.Panel value="month">
         <MonthLogPanel months={months} />
@@ -196,14 +210,21 @@ const DeepAnalysis = () => {
   );
 };
 
-const SECTION_TABS = [
+const SECTION_TABS: { value: Section; label: string }[] = [
   { value: 'log', label: '训练档案' },
   { value: 'timeline', label: '里程碑' },
   { value: 'deep', label: '深度分析' },
 ];
 
 const Analysis = () => {
-  const [section, setSection] = useState('log');
+  const [params, setParams] = useSearchParams();
+  const years = runYears(activities);
+  const query = parseAnalysisQuery(params, years);
+  const patchQuery: PatchQuery = (patch, options) =>
+    setParams((prev) => patchAnalysisQuery(prev, patch), {
+      ...IN_PAGE_NAV,
+      ...options,
+    });
 
   const lifetime = lifetimeLog(activities);
   const acwrValue = acwr(activities);
@@ -220,8 +241,10 @@ const Analysis = () => {
 
         <Tabs
           items={SECTION_TABS}
-          value={section}
-          onValueChange={setSection}
+          value={query.section}
+          onValueChange={(section) =>
+            patchQuery({ section: section as Section })
+          }
           ariaLabel="分析页分区切换"
           className="mt-3"
           listRowClassName="flex flex-wrap items-end justify-between gap-x-8 gap-y-3"
@@ -259,7 +282,11 @@ const Analysis = () => {
           }
         >
           <Tabs.Panel value="log">
-            <TrainingLog />
+            <TrainingLog
+              query={query}
+              filterYears={years}
+              onPatch={patchQuery}
+            />
           </Tabs.Panel>
           <Tabs.Panel value="timeline">
             <TimelinePanel activities={activities} />

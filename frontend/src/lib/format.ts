@@ -31,6 +31,12 @@ export const formatDateDots = (local: string): string => {
   return date.replace(/-/g, ' · ');
 };
 
+// "2024-03-24 …" → "2024年3月24日" (读屏用，点分格式会被逐个念出来)
+export const formatDateCn = (local: string): string => {
+  const [y, m, d] = local.slice(0, 10).split('-').map(Number);
+  return `${y}年${m}月${d}日`;
+};
+
 // 秒 → 时钟格式 ("M:SS" 或 "H:MM:SS",PB 用时展示)
 export const formatClock = (totalSeconds: number): string => {
   const h = Math.floor(totalSeconds / 3600);
