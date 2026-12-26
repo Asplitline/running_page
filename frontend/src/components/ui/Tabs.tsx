@@ -33,7 +33,7 @@ const LIST_CLASS: Record<TabsVariant, string> = {
 };
 
 const TRIGGER_CLASS: Record<TabsVariant, string> = {
-  pill: 'rounded-[var(--radius-pill)] px-5 py-1.5 font-mono text-[13px] text-[var(--color-ink-2)] outline-none transition-colors hover:text-[var(--color-ink)] focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] data-[state=active]:bg-[var(--color-card)] data-[state=active]:font-semibold data-[state=active]:text-[var(--color-ink)] data-[state=active]:shadow-[var(--shadow-soft)]',
+  pill: 'rounded-[var(--radius-pill)] px-5 py-1.5 font-mono text-[13px] text-[var(--color-ink-2)] outline-none transition-colors hover:text-[var(--color-ink)] focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] data-[state=active]:bg-[var(--color-segment-active)] data-[state=active]:font-semibold data-[state=active]:text-[var(--color-ink)] data-[state=active]:shadow-[var(--shadow-soft)]',
   underline:
     '-mb-px border-b-2 border-transparent px-3 pb-2.5 font-mono text-[13px] tracking-wide text-[var(--color-ink-3)] outline-none transition-colors hover:text-[var(--color-ink-2)] focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] data-[state=active]:border-[var(--color-accent)] data-[state=active]:font-semibold data-[state=active]:text-[var(--color-ink)]',
 };

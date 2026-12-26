@@ -28,7 +28,7 @@ export const YearLogPanel = ({ years, lifetime }: Props) => {
     <div className="flex flex-col gap-4">
       {/* 同期对比图 — 一张图看完所有年份的逐月走势 */}
       <div className="rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-card)] p-4 sm:p-5">
-        <p className="eyebrow">逐月里程 · 同期对比</p>
+        <h2 className="eyebrow mb-4">逐月里程 · 同期对比</h2>
         <div className="hidden sm:block">
           <MultiYearTrend years={years} height={260} />
         </div>
@@ -36,7 +36,7 @@ export const YearLogPanel = ({ years, lifetime }: Props) => {
           <MultiYearTrend years={years} height={200} compact />
         </div>
         <p className="mt-2 font-mono text-[11px] text-[var(--color-ink-3)]">
-          实线为最新年份，虚线为往年。同月份纵向比较即同期增减。
+          橙线是最新一年，灰实线是上一年，虚线是更早的年份。同一个月上下比较，就是同期增减。
         </p>
       </div>
 

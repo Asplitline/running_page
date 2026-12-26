@@ -1,5 +1,5 @@
 import type { Activity } from '@/data/types';
-import { durationToSeconds } from './analytics';
+import { durationToSeconds, paceSeconds } from './analytics';
 import { toKm } from './format';
 
 // 时间轴事件提取 (纯函数)。从活动流里挖出"值得记一笔"的高光，
@@ -23,16 +23,8 @@ export const tierByGainPct = (gainPct: number): Tier => {
   return 'minor';
 };
 
-// 累计里程碑阈值 (km)。按量级递进上色：越大越靠暖端。
+// 累计里程碑阈值 (km)
 const MILESTONE_KM = [100, 500, 1000, 1500, 2000, 2500, 3000] as const;
-
-// 里程碑量级 → 档位。100 起步、2000+ 顶档。
-export const tierByMilestone = (km: number): Tier => {
-  if (km >= 2000) return 'major';
-  if (km >= 1000) return 'first';
-  if (km >= 500) return 'notable';
-  return 'minor';
-};
 
 // PB 距离档 (与 analytics.PB_DISTANCES 同口径但容差独立，
 // 时间轴要的是"这次算不算该距离档",宽一点能多捞到比赛)
@@ -109,9 +101,7 @@ const raceEvents = (runs: Activity[]): TimelineEvent[] =>
     runId: a.run_id,
     seconds: durationToSeconds(a.moving_time),
     distanceKm: toKm(a.distance),
-    paceSecPerKm: a.average_speed
-      ? Math.round(1000 / a.average_speed)
-      : undefined,
+    paceSecPerKm: paceSeconds(a) ?? undefined,
     hr: a.average_heartrate ? Math.round(a.average_heartrate) : undefined,
   }));
 
@@ -172,7 +162,7 @@ const milestoneEvents = (runs: Activity[]): TimelineEvent[] => {
           key: `milestone-${t}`,
           kind: 'milestone',
           date: dateOf(a),
-          tier: tierByMilestone(t),
+          tier: 'first', // 颜色只表示突破幅度，累计里程没有幅度，统一算首次达成
           title: `累计 ${t}km`,
           km: t,
           runId: a.run_id,
@@ -206,7 +196,7 @@ const peakMonthEvent = (runs: Activity[]): TimelineEvent | null => {
     key: `peak-${month}`,
     kind: 'peak',
     date: lastInMonth,
-    tier: 'major',
+    tier: 'first',
     title: `月度峰值 ${month.replace('-', '.')}`,
     km: Math.round(v.km),
     monthRuns: v.runs,
@@ -273,7 +263,7 @@ export const goalEvents = (runs: Activity[]): TimelineEvent[] => {
         kind: 'goal',
         date: '9999-12-31',
         tier: 'neutral',
-        title: `10K 破 ${target / 60} 分`,
+        title: `单独跑 10K 破 ${target / 60} 分`,
         label: '10K',
         seconds: target,
         remainSeconds: best10k - target,

@@ -32,7 +32,7 @@ export const FilterGroup = <T extends string | number | null>({
           onClick={() => {
             if (o.value !== value) onChange(o.value);
           }}
-          className="tnum rounded-[var(--radius-pill)] px-3 py-1.5 font-mono text-xs text-[var(--color-ink-2)] outline-none transition-colors hover:text-[var(--color-ink)] focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] aria-pressed:bg-[var(--color-card)] aria-pressed:font-semibold aria-pressed:text-[var(--color-ink)] aria-pressed:shadow-[var(--shadow-soft)]"
+          className="tnum rounded-[var(--radius-pill)] px-3 py-1.5 font-mono text-xs text-[var(--color-ink-2)] outline-none transition-colors hover:text-[var(--color-ink)] focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] aria-pressed:bg-[var(--color-segment-active)] aria-pressed:font-semibold aria-pressed:text-[var(--color-ink)] aria-pressed:shadow-[var(--shadow-soft)]"
         >
           {o.label}
         </button>

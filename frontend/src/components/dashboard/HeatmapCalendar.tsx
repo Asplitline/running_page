@@ -152,7 +152,7 @@ const HeatmapCalendar = ({ activities, year, throughDate }: Props) => {
           <div key={from} className="flex flex-col gap-1">
             {/* 月份轴 — 绝对定位到每月首日所在列,避免与格子网格耦合 */}
             <div
-              className="relative h-3 font-mono text-[9px] text-[var(--color-ink-3)]"
+              className="relative h-4 font-mono text-[10.5px] text-[var(--color-ink-3)]"
               style={{ marginLeft: HEAT_AXIS_W, width: cols * step }}
               aria-hidden="true"
             >
@@ -170,7 +170,7 @@ const HeatmapCalendar = ({ activities, year, throughDate }: Props) => {
             <div className="flex gap-1">
               {/* 星期轴 — 只标一/三/五,避免 7 行全标喧宾夺主 */}
               <div
-                className="grid font-mono text-[9px] leading-none text-[var(--color-ink-3)]"
+                className="grid font-mono text-[10.5px] leading-none text-[var(--color-ink-3)]"
                 style={{
                   gridTemplateRows: `repeat(7, ${cell}px)`,
                   rowGap: HEAT_GAP,

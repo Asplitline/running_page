@@ -17,13 +17,15 @@ import {
 } from '@/lib/pageQuery';
 import { runYears } from '@/lib/runArchive';
 import { monthlyLog, yearlyLog, lifetimeLog } from '@/lib/trainingLog';
-import { formatClock, formatDateDots, formatPace, toKm } from '@/lib/format';
+import { usePageTitle } from '@/lib/usePageTitle';
 import { EfficiencyTrend } from '@/components/charts/EfficiencyTrend';
 import { PaceHrScatter } from '@/components/charts/PaceHrScatter';
 import { DayLogPanel } from '@/components/dashboard/trainingLog/DayLogPanel';
 import { MonthLogPanel } from '@/components/dashboard/trainingLog/MonthLogPanel';
 import { YearLogPanel } from '@/components/dashboard/trainingLog/YearLogPanel';
+import { lifetimeClimb } from '@/lib/lifetimeClimb';
 import { TotalLogPanel } from '@/components/dashboard/trainingLog/TotalLogPanel';
+import { PbCell, PbGrid } from '@/components/dashboard/trainingLog/PbCell';
 import TimelinePanel from '@/components/dashboard/timeline/TimelinePanel';
 import { Tabs } from '@/components/ui/Tabs';
 import { TooltipProvider } from '@/components/ui/Tooltip';
@@ -35,32 +37,9 @@ import { TooltipProvider } from '@/components/ui/Tooltip';
 const acwrTone = (value: number): { label: string; color: string } => {
   if (value < 0.8) return { label: '负荷不足', color: 'var(--color-ink-3)' };
   if (value <= 1.3) return { label: '理想区间', color: 'var(--color-route)' };
-  if (value <= 1.5) return { label: '负荷偏高', color: 'var(--color-accent)' };
-  return { label: '受伤风险升高', color: 'var(--color-accent)' };
+  if (value <= 1.5) return { label: '负荷偏高', color: 'var(--color-z4-ink)' };
+  return { label: '受伤风险升高', color: 'var(--color-z4-ink)' };
 };
-
-// 页头指标条 — 单项「大数 + 小标签」，把标题行的空白换成真实信息。
-const HeaderMetric = ({
-  label,
-  value,
-  color,
-}: {
-  label: string;
-  value: string;
-  color?: string;
-}) => (
-  <div className="flex items-baseline gap-1.5">
-    <span
-      className="tnum text-lg font-bold leading-none tracking-tight"
-      style={color ? { color } : undefined}
-    >
-      {value}
-    </span>
-    <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--color-ink-3)]">
-      {label}
-    </span>
-  </div>
-);
 
 const Card = ({
   eyebrow,
@@ -70,7 +49,7 @@ const Card = ({
   children: ReactNode;
 }) => (
   <section className="mt-6 rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-card)] p-6 shadow-[var(--shadow-soft)]">
-    <p className="eyebrow">{eyebrow}</p>
+    <h2 className="eyebrow mb-4">{eyebrow}</h2>
     {children}
   </section>
 );
@@ -125,7 +104,7 @@ const TrainingLog = ({
         <YearLogPanel years={years} lifetime={lifetime} />
       </Tabs.Panel>
       <Tabs.Panel value="total">
-        <TotalLogPanel lifetime={lifetime} />
+        <TotalLogPanel lifetime={lifetime} climb={lifetimeClimb(activities)} />
       </Tabs.Panel>
     </Tabs>
   );
@@ -139,32 +118,24 @@ const DeepAnalysis = () => {
 
   return (
     <>
-      <Card eyebrow="最佳成绩 · Personal Records">
+      <Card eyebrow="最佳成绩 · 按整次距离">
         {pbs.length === 0 ? (
           <p className="text-sm text-[var(--color-ink-3)]">
             暂无符合距离档的记录
           </p>
         ) : (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <PbGrid>
             {pbs.map((pb) => (
-              <Link
+              <PbCell
                 key={pb.key}
-                to={`/runs/${pb.activity.run_id}`}
-                className="rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-card-2)] p-4 transition-colors hover:border-[var(--color-accent)]"
-              >
-                <div className="font-mono text-[11px] uppercase tracking-wide text-[var(--color-ink-3)]">
-                  {pb.label}
-                </div>
-                <div className="tnum mt-2 text-2xl font-bold tracking-tight">
-                  {formatClock(pb.seconds)}
-                </div>
-                <div className="tnum mt-1 font-mono text-[11px] text-[var(--color-ink-3)]">
-                  {toKm(pb.activity.distance)}km ·{' '}
-                  {formatDateDots(pb.activity.start_date_local)}
-                </div>
-              </Link>
+                label={pb.label}
+                seconds={pb.seconds}
+                meters={pb.activity.distance}
+                activity={pb.activity}
+                showDate
+              />
             ))}
-          </div>
+          </PbGrid>
         )}
         <p className="mt-3 font-mono text-[11px] text-[var(--color-ink-3)]">
           这里取「单次跑步的总距离」落在距离档 ±3%
@@ -217,6 +188,7 @@ const SECTION_TABS: { value: Section; label: string }[] = [
 ];
 
 const Analysis = () => {
+  usePageTitle('训练分析');
   const [params, setParams] = useSearchParams();
   const years = runYears(activities);
   const query = parseAnalysisQuery(params, years);
@@ -226,16 +198,10 @@ const Analysis = () => {
       ...options,
     });
 
-  const lifetime = lifetimeLog(activities);
-  const acwrValue = acwr(activities);
-
   return (
     <TooltipProvider delayDuration={100}>
       <main className="w-full px-6 py-8 sm:px-10 lg:px-16">
-        <Link
-          to="/"
-          className="font-mono text-xs text-[var(--color-ink-2)] hover:text-[var(--color-accent)]"
-        >
+        <Link to="/" className="text-link">
           ← 首页
         </Link>
 
@@ -249,36 +215,12 @@ const Analysis = () => {
           className="mt-3"
           listRowClassName="flex flex-wrap items-end justify-between gap-x-8 gap-y-3"
           leading={
-            <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
-              <h1
-                className="text-3xl font-extrabold tracking-tight"
-                style={{ fontFamily: 'var(--font-display)' }}
-              >
-                训练分析
-              </h1>
-              <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
-                <HeaderMetric label="RUNS" value={String(lifetime.count)} />
-                <HeaderMetric
-                  label="KM"
-                  value={lifetime.distanceKm.toFixed(0)}
-                />
-                <HeaderMetric
-                  label="AVG"
-                  value={formatPace(lifetime.avgPaceSec)}
-                />
-                {acwrValue !== null && (
-                  <HeaderMetric
-                    label="ACWR"
-                    value={acwrValue.toFixed(2)}
-                    color={
-                      acwrValue > 1.3 || acwrValue < 0.8
-                        ? 'var(--color-accent)'
-                        : undefined
-                    }
-                  />
-                )}
-              </div>
-            </div>
+            <h1
+              className="text-3xl font-extrabold tracking-tight"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
+              训练分析
+            </h1>
           }
         >
           <Tabs.Panel value="log">

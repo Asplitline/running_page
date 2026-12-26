@@ -37,17 +37,29 @@ describe('热力日历布局', () => {
       // 1024px 是能单行画全年的最小常见断点
       const layout = pickHeatLayout(1024 - 64 * 2, year, fw);
       expect(layout.segments).toBe(1);
-      expect(layout.cell).toBe(11);
+      expect(layout.cell).toBeGreaterThanOrEqual(11);
     }
   });
 
   it('宽度不足时优先折行,而非缩小格子', () => {
     const year = 2026;
     const fw = firstWeekdayOf(year);
-    // 768px 装不下单行(需 760 > 可用 688),应折段但保住 11px 格子
+    // 768px 单行格子会小于 11px,应折段
     const layout = pickHeatLayout(768 - 40 * 2, year, fw);
     expect(layout.segments).toBeGreaterThan(1);
-    expect(layout.cell).toBe(11);
+    expect(layout.cell).toBeGreaterThanOrEqual(11);
+  });
+
+  it('宽屏放大格子铺满,右侧不留大片空白', () => {
+    for (const year of YEARS) {
+      const fw = firstWeekdayOf(year);
+      for (const vw of [1024, 1280, 1440]) {
+        const available = vw - padOf(vw) * 2;
+        const layout = pickHeatLayout(available, year, fw);
+        const used = heatLayoutWidth(layout, year, fw);
+        expect(used / available).toBeGreaterThan(0.93);
+      }
+    }
   });
 
   it('极窄容器仍返回可用布局而非崩溃', () => {

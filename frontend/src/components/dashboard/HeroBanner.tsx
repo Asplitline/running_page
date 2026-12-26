@@ -81,7 +81,7 @@ const ProgressRing = ({
         <span className="tnum text-lg font-extrabold text-[var(--color-ink)]">
           {center}
         </span>
-        <span className="font-mono text-[8px] tracking-wide text-[var(--color-ink-3)]">
+        <span className="font-mono text-[10.5px] text-[var(--color-ink-3)]">
           {year}
         </span>
       </div>
@@ -105,7 +105,7 @@ const Cell = ({
 }) => {
   const inner = (
     <>
-      <div className="tnum text-lg font-extrabold tracking-tight text-[var(--color-ink)]">
+      <div className="tnum text-2xl font-extrabold tracking-tight text-[var(--color-ink)]">
         {value}
         {unit && (
           <span className="text-[11px] font-semibold text-[var(--color-ink-3)]">
@@ -114,25 +114,19 @@ const Cell = ({
           </span>
         )}
       </div>
-      <div className="mt-1 font-mono text-[9px] uppercase tracking-wide text-[var(--color-ink-3)]">
+      <div className="mt-1 font-mono text-[10.5px] uppercase tracking-wide text-[var(--color-ink-3)]">
         {label}
       </div>
       {note && (
-        <div className="mt-0.5 font-mono text-[9px] text-[var(--color-ink-3)]">
+        <div className="mt-0.5 font-mono text-[10.5px] text-[var(--color-ink-3)]">
           {note}
         </div>
       )}
     </>
   );
-  // 行尾格必须去掉右边框，否则是条悬空竖线。窄屏 2 列 → 第 2n 格在行尾；
-  // sm 及以上 3 列 → 第 3n 格在行尾(此时 2n 要把边框加回来)。
-  const cls =
-    'border-r border-[var(--color-line)] px-2 pb-1 pt-5 [&:nth-child(2n)]:border-r-0 sm:[&:nth-child(2n)]:border-r sm:[&:nth-child(3n)]:border-r-0 last:border-r-0';
+  const cls = 'pr-4 pt-5';
   return to ? (
-    <Link
-      to={to}
-      className={`${cls} block transition-colors hover:text-[var(--color-accent)]`}
-    >
+    <Link to={to} className={`${cls} block underline-offset-4 hover:underline`}>
       {inner}
     </Link>
   ) : (
@@ -256,10 +250,11 @@ const HeroBanner = ({ activities, year, tracks, metric }: Props) => {
       {/* 左半：里程为核 */}
       <div className="flex flex-col justify-between gap-9 p-9 sm:p-11">
         <div>
-          <p className="eyebrow">跑步档案 · 累计里程</p>
-          <div className="mb-2 mt-3 flex items-end gap-3 leading-[0.85]">
+          <h2 className="eyebrow">累计里程</h2>
+          <div className="mb-2 mt-7 flex items-end gap-3 leading-[0.85]">
             <span
-              className="tnum bg-gradient-to-r from-[var(--color-ink)] to-[var(--color-accent)] bg-clip-text text-[clamp(64px,10vw,120px)] font-extrabold tracking-tighter text-transparent"
+              // 字距收紧后末位数字会超出文字框，渐变画不到就被切平，右侧留一点内边距
+              className="tnum bg-gradient-to-r from-[var(--color-ink)] to-[var(--color-accent)] bg-clip-text pr-[0.06em] text-[clamp(64px,10vw,120px)] font-extrabold tracking-tighter text-transparent"
               style={{ fontFamily: 'var(--font-display)' }}
             >
               {formatKm(s.totalDistanceKm)}
@@ -284,26 +279,31 @@ const HeroBanner = ({ activities, year, tracks, metric }: Props) => {
             year={year}
           />
           <div>
+            {/* 只说还差多少：今年已跑的里程在右侧逐年对比里，不重复写 */}
             <div className="text-[13px] text-[var(--color-ink-2)]">
-              <b className="tnum text-lg font-bold text-[var(--color-ink)]">
-                {formatKm(s.thisYearKm)}
-              </b>{' '}
-              / {ANNUAL_GOAL_KM} km
+              {remain > 0 ? (
+                <>
+                  还差{' '}
+                  <b className="tnum text-2xl font-extrabold tracking-tight text-[var(--color-ink)]">
+                    {remain}
+                  </b>{' '}
+                  km
+                </>
+              ) : (
+                <b className="text-lg font-bold text-[var(--color-ink)]">
+                  已达成
+                </b>
+              )}
             </div>
-            <div className="mt-1 font-mono text-[11px] tracking-wide text-[var(--color-ink-3)]">
-              {year} 目标进度 · 还差 {remain}km
+            <div className="mt-1 font-mono text-[11px] text-[var(--color-ink-3)]">
+              {year} 年度目标 {formatKm(ANNUAL_GOAL_KM)} km
             </div>
           </div>
         </div>
 
-        {/* 数据条 — 窄屏每格仅约 80px，数值会连同单位一起折行，故降为 2 列。
+        {/* 数据条 — 2 列排开，每格留得下补充说明。
             轨迹覆盖率与身体状态原先各占一整块卡片、只承载一个数字，收进此处按格并列 */}
-        <div className="grid grid-cols-2 border-t border-[var(--color-line)] sm:grid-cols-3">
-          <Cell
-            value={formatKm(s.thisYearKm)}
-            unit="km"
-            label={`${year} 至今`}
-          />
+        <div className="grid grid-cols-2 border-t border-[var(--color-line)]">
           <Cell
             value={formatKm(month.km)}
             unit="km"
@@ -325,7 +325,10 @@ const HeroBanner = ({ activities, year, tracks, metric }: Props) => {
             label="全马 PB"
             to={fullPb ? `/runs/${fullPb.activity.run_id}` : undefined}
           />
-          <Cell value={String(tracks)} unit="次" label="GPS 轨迹" />
+          {/* 每次都有轨迹时这个数等于总次数，写出来是重复 */}
+          {tracks < s.totalRuns && (
+            <Cell value={String(tracks)} unit="次" label="有 GPS 轨迹" />
+          )}
           {metric?.vo2max != null && (
             <Cell value={String(metric.vo2max)} label="VO2Max" />
           )}
@@ -335,14 +338,9 @@ const HeroBanner = ({ activities, year, tracks, metric }: Props) => {
 
       {/* 右半：三年逐年对比 */}
       <div className="flex flex-col border-t border-[var(--color-line)] bg-[var(--color-card-2)] p-9 sm:p-11 lg:border-l lg:border-t-0">
-        <div className="mb-5 flex items-baseline justify-between">
-          <span className="font-mono text-[11px] uppercase tracking-widest text-[var(--color-ink-3)]">
-            逐年对比
-          </span>
-          <span className="font-mono text-[9px] text-[var(--color-ink-3)]">
-            {year} 为年中进度
-          </span>
-        </div>
+        <h2 className="mb-5 font-mono text-[11px] tracking-widest text-[var(--color-ink-3)]">
+          逐年对比
+        </h2>
         <div className="flex flex-1 flex-col justify-between gap-6">
           {years.map((y, i) => {
             const base = previousYearKm(activities, y.year);

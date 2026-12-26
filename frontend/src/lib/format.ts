@@ -1,37 +1,25 @@
+import { durationToSeconds } from './analytics';
+
 // 纯格式化函数。数值展示统一走这里。
 
 // 米 → 公里，保留 1 位
 export const toKm = (meters: number): number =>
   Math.round((meters / 1000) * 10) / 10;
 
-// average_speed(m/s)→ 配速 "M:SS /km"
-export const paceFromSpeed = (speedMs: number): string => {
-  if (!speedMs) return '--';
-  const secPerKm = 1000 / speedMs;
-  return formatPace(secPerKm);
-};
-
-// 秒 → "M:SS"(配速用)
+// 秒 → "M:SS"(配速用)。先取整再拆分，否则 359.6 秒会变成 "5:60"
 export const formatPace = (secPerKm: number): string => {
-  const m = Math.floor(secPerKm / 60);
-  const s = Math.round(secPerKm % 60);
-  return `${m}:${String(s).padStart(2, '0')}`;
+  const total = Math.round(secPerKm);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 };
 
-// "H:MM:SS.ffffff" → "H:MM:SS"(去微秒)
-export const formatDuration = (raw: string): string => {
-  if (!raw) return '--';
-  return raw.split('.')[0];
-};
+// "H:MM:SS.ffffff" → "33:32" 或 "3:46:01"，不足 1 小时不带 "0:"
+export const formatDuration = (raw: string): string =>
+  raw ? formatClock(durationToSeconds(raw)) : '--';
 
-// "2024-03-24 07:33:31" → "2024 · 03 · 24"
-export const formatDateDots = (local: string): string => {
-  if (!local) return '';
-  const [date] = local.split(' ');
-  return date.replace(/-/g, ' · ');
-};
+// "2024-03-24 07:33:31" → "2024-03-24"
+export const formatDate = (local: string): string => local.slice(0, 10);
 
-// "2024-03-24 …" → "2024年3月24日" (读屏用，点分格式会被逐个念出来)
+// "2024-03-24 …" → "2024年3月24日" (读屏用，数字格式会被逐个念出来)
 export const formatDateCn = (local: string): string => {
   const [y, m, d] = local.slice(0, 10).split('-').map(Number);
   return `${y}年${m}月${d}日`;

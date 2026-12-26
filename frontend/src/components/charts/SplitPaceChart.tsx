@@ -13,35 +13,37 @@ import {
 import type { SplitHeartRate, SplitPace } from '@/data/types';
 import type { HrZone } from '@/design/tokens';
 import { formatPace } from '@/lib/format';
-import { paceChartDomain } from '@/lib/chartScale';
+import { paceChartDomain, paceTicks } from '@/lib/chartScale';
 import { axisProps, chartColors, ChartEmpty, ChartTooltipBox } from './theme';
 import type { ChartTooltipProps } from './theme';
 
 // 逐公里配速柱。
 //
-// Y 轴倒序 (domain 首项是慢端)，所以柱越高 = 跑得越快，与直觉一致 ——
-// 原实现直接用配速秒数当柱高，"高柱"其实是最慢的那一公里。
+// 柱高 = 慢端 − 该公里配速，所以柱越高 = 跑得越快；轴刻度再换算回配速。
+// 不能靠 Y 轴倒序实现：Recharts 的柱从快端 (顶部) 挂下来，慢的反而更长。
 // 传入 resolveZone 时柱按该公里心率所属分区着色，一根柱同时回答"多快"和"多累"。
 
 const NEUTRAL = '#94a099';
 
 interface Row extends SplitPace {
   hr: number | null;
-  capped: boolean; // 超出量程被截顶 (含暂停的离群段)
-  // 实际画柱用的值。Recharts 会自动扩 Y 轴去容纳超出 domain 的数据点，
+  capped: boolean; // 超出量程 (含暂停的离群段)，只画最矮的一截
+  // 实际画柱用的高度。Recharts 会自动扩 Y 轴去容纳超出 domain 的数据点，
   // 光设 domain 挡不住离群段 (实测单段 44897 秒会把其余 25 根柱压成一条线)，
-  // 必须把值本身钳到 cap；真实值只在 tooltip 里给。
+  // 必须把值本身钳住；真实值只在 tooltip 里给。
   plotted: number;
 }
 
 interface Props {
   splits: SplitPace[];
+  avgPace: number | null; // 全程配速 (秒/km)，与页头显示的是同一个数
   splitHeartRates?: SplitHeartRate[] | null;
   resolveZone?: (hr: number) => HrZone | null;
 }
 
 export const SplitPaceChart = ({
   splits,
+  avgPace,
   splitHeartRates,
   resolveZone,
 }: Props) => {
@@ -50,7 +52,10 @@ export const SplitPaceChart = ({
 
   if (!splits?.length) return <ChartEmpty text="无分段数据" />;
 
-  const scale = paceChartDomain(splits.map((s) => s.pace_seconds));
+  const scale = paceChartDomain(
+    splits.map((s) => s.pace_seconds),
+    avgPace
+  );
   if (!scale) return <ChartEmpty text="无分段数据" />;
   const [slow, fast] = scale.domain;
 
@@ -60,13 +65,8 @@ export const SplitPaceChart = ({
     ...s,
     hr: hrByKm.get(s.km) ?? null,
     capped: s.pace_seconds > scale.cap,
-    plotted: Math.min(s.pace_seconds, slow),
+    plotted: Math.max(slow - s.pace_seconds, 0),
   }));
-
-  // 全程均配速 = 总秒数 / 段数，作参考线区分快慢于均速的公里
-  const avgPace = Math.round(
-    splits.reduce((sum, s) => sum + s.pace_seconds, 0) / splits.length
-  );
 
   const barColor = (r: Row): string => {
     if (!resolveZone || r.hr == null) return c.route;
@@ -96,7 +96,7 @@ export const SplitPaceChart = ({
         {/* right 留 56px 给均速参考线标签，否则被裁掉 */}
         <BarChart
           data={rows}
-          margin={{ top: 8, right: 56, bottom: 0, left: -8 }}
+          margin={{ top: 8, right: 56, bottom: 0, left: 0 }}
         >
           <CartesianGrid
             vertical={false}
@@ -105,29 +105,38 @@ export const SplitPaceChart = ({
           />
           <XAxis dataKey="km" interval={tickInterval} {...axis} />
           <YAxis
-            domain={[slow, fast]}
+            domain={[0, slow - fast]}
+            ticks={paceTicks(scale.domain).map((pace) => slow - pace)}
             allowDataOverflow
+            interval={0}
             width={46}
-            tickFormatter={(v: number) => formatPace(v)}
+            tickFormatter={(v: number) => formatPace(slow - v)}
             {...axis}
           />
           <Tooltip
             content={renderTooltip}
             cursor={{ fill: c.card2, opacity: 0.6 }}
           />
-          <ReferenceLine
-            y={avgPace}
-            stroke={c.ink3}
-            strokeDasharray="4 4"
-            label={{
-              value: `均 ${formatPace(avgPace)}`,
-              position: 'right',
-              fill: c.ink3,
-              fontSize: 10,
-              fontFamily: c.mono,
-            }}
-          />
-          <Bar dataKey="plotted" radius={[3, 3, 0, 0]} maxBarSize={48}>
+          {avgPace !== null && (
+            <ReferenceLine
+              y={slow - avgPace}
+              stroke={c.ink3}
+              strokeDasharray="4 4"
+              label={{
+                value: `均 ${formatPace(avgPace)}`,
+                position: 'right',
+                fill: c.ink3,
+                fontSize: 11,
+                fontFamily: c.mono,
+              }}
+            />
+          )}
+          <Bar
+            dataKey="plotted"
+            radius={[3, 3, 0, 0]}
+            maxBarSize={48}
+            minPointSize={3}
+          >
             {rows.map((r) => (
               <Cell
                 key={r.km}
@@ -138,7 +147,7 @@ export const SplitPaceChart = ({
           </Bar>
         </BarChart>
       </ResponsiveContainer>
-      <p className="mt-2 font-mono text-[10px] text-[var(--color-ink-3)]">
+      <p className="mt-2 font-mono text-[10.5px] text-[var(--color-ink-3)]">
         柱越高 = 跑得越快
         {resolveZone && ' · 颜色 = 该公里心率所属分区'}
       </p>

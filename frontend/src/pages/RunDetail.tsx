@@ -1,22 +1,20 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { getActivityById } from '@/data/activities';
+import { activities, getActivityById } from '@/data/activities';
+import { hrZoneSource } from '@/lib/hrZoneSource';
 import type { CadenceTrend } from '@/data/types';
-import {
-  toKm,
-  paceFromSpeed,
-  formatDuration,
-  formatDateDots,
-} from '@/lib/format';
+import { toKm, formatDuration, formatDate, formatPace } from '@/lib/format';
+import { paceSeconds } from '@/lib/analytics';
+import { usePageTitle } from '@/lib/usePageTitle';
 import { SplitPaceChart } from '@/components/charts/SplitPaceChart';
 import { SplitHrChart } from '@/components/charts/SplitHrChart';
 import { HrZoneBar } from '@/components/charts/HrZoneBar';
 import { ElevationSummary } from '@/components/charts/ElevationSummary';
 import { TooltipProvider } from '@/components/ui/Tooltip';
-import { estimateHrMax, makeZoneResolver } from '@/design/tokens';
+import { makeZoneResolver, OWNER_HR_MAX } from '@/design/tokens';
 
-// 站点 owner 参考年龄 (spec-design):29 → HRmax 191。无个人 max 时用估算。
-const OWNER_AGE = 29;
+// 佳明给的训练效果是浮点数 (3.700000047683716)，手表上只显示 1 位小数
+const formatTe = (te: number): string => te.toFixed(1);
 
 // 步频后半程相对前半程的走向。数据层是英文枚举，展示层统一中文。
 const CADENCE_DIRECTION_TEXT: Record<CadenceTrend['direction'], string> = {
@@ -72,7 +70,7 @@ const Card = ({
   children: ReactNode;
 }) => (
   <section className="mt-6 rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-card)] p-6 shadow-[var(--shadow-soft)]">
-    <p className="eyebrow">{eyebrow}</p>
+    <h2 className="eyebrow mb-4">{eyebrow}</h2>
     {children}
   </section>
 );
@@ -102,23 +100,28 @@ const RunDetail = () => {
   const { id } = useParams<{ id: string }>();
   const activity = id ? getActivityById(Number(id)) : undefined;
 
+  usePageTitle(
+    activity
+      ? `${activity.name} ${formatDate(activity.start_date_local)}`
+      : '未找到这次跑步'
+  );
+
   if (!activity) {
     return (
       <main className="w-full px-6 py-16 sm:px-10 lg:px-16">
-        <p className="eyebrow">Not Found</p>
         <h1 className="text-2xl font-bold">未找到这次跑步</h1>
-        <BackLink className="mt-4 inline-block text-[var(--color-ink-2)] hover:text-[var(--color-accent)]" />
+        <BackLink className="text-link mt-4" />
       </main>
     );
   }
 
-  // 心率分区判定：优先用佳明自带的分区下界，无则退回按年龄估算的 HRmax 百分比。
+  // 心率分区判定：优先用这次的佳明分区，其次借最近一次的，都没有才按年龄估算。
   // 不用 activity.max_heartrate —— 那是本次最高心率不是生理上限，当分母会把绝大多数
   // 公里段误判成 Z5 (实测 79%)。
-  const resolveZone = makeZoneResolver(
-    activity.hr_zones,
-    estimateHrMax(OWNER_AGE)
-  );
+  const { zones, borrowedFrom } = hrZoneSource(activity, activities);
+  const resolveZone = makeZoneResolver(zones, OWNER_HR_MAX);
+
+  const pace = paceSeconds(activity);
 
   // 除累计爬升外还有别的海拔维度时，才值得画爬升/下降对比与高度区间
   const hasElevationDetail =
@@ -129,11 +132,11 @@ const RunDetail = () => {
   return (
     <TooltipProvider delayDuration={100}>
       <main className="w-full px-6 py-12 sm:px-10 lg:px-16">
-        <BackLink className="font-mono text-xs text-[var(--color-ink-2)] hover:text-[var(--color-accent)]" />
+        <BackLink className="text-link" />
 
-        <header className="mt-4">
+        <header className="mt-2">
           <p className="tnum font-mono text-xs uppercase tracking-wide text-[var(--color-ink-3)]">
-            {formatDateDots(activity.start_date_local)}
+            {formatDate(activity.start_date_local)}
           </p>
           <h1
             className="mt-2 text-3xl font-extrabold tracking-tight"
@@ -144,20 +147,16 @@ const RunDetail = () => {
         </header>
 
         <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Kpi label="距离" value={String(toKm(activity.distance))} unit="km" />
+          <Kpi label="用时" value={formatDuration(activity.moving_time)} />
           <Kpi
-            label="Distance"
-            value={String(toKm(activity.distance))}
-            unit="km"
-          />
-          <Kpi label="Time" value={formatDuration(activity.moving_time)} />
-          <Kpi
-            label="Avg Pace"
-            value={paceFromSpeed(activity.average_speed)}
+            label="平均配速"
+            value={pace !== null ? formatPace(pace) : '--'}
             unit="/km"
             tone="pace"
           />
           <Kpi
-            label="Avg HR"
+            label="平均心率"
             value={
               activity.average_heartrate
                 ? String(Math.round(activity.average_heartrate))
@@ -168,9 +167,12 @@ const RunDetail = () => {
           />
         </div>
 
-        <Card eyebrow={`逐公里配速 · ${activity.split_paces?.length ?? 0} km`}>
+        <Card
+          eyebrow={`逐公里配速 · ${activity.split_paces?.length ?? 0} 公里`}
+        >
           <SplitPaceChart
             splits={activity.split_paces ?? []}
+            avgPace={pace}
             splitHeartRates={activity.split_heart_rates}
             resolveZone={resolveZone}
           />
@@ -181,6 +183,11 @@ const RunDetail = () => {
             splits={activity.split_heart_rates ?? []}
             resolveZone={resolveZone}
           />
+          {borrowedFrom && (activity.split_heart_rates?.length ?? 0) > 0 && (
+            <p className="mt-3 font-mono text-[11px] text-[var(--color-ink-3)]">
+              这次没有佳明心率分区，颜色按 {borrowedFrom} 的分区画，仅供参考。
+            </p>
+          )}
         </Card>
 
         {activity.hr_zones && activity.hr_zones.length > 0 && (
@@ -239,7 +246,7 @@ const RunDetail = () => {
                     有氧 TE
                   </div>
                   <div className="tnum text-2xl font-bold">
-                    {activity.aerobic_te}
+                    {formatTe(activity.aerobic_te)}
                   </div>
                 </div>
               )}
@@ -249,7 +256,7 @@ const RunDetail = () => {
                     无氧 TE
                   </div>
                   <div className="tnum text-2xl font-bold">
-                    {activity.anaerobic_te}
+                    {formatTe(activity.anaerobic_te)}
                   </div>
                 </div>
               )}

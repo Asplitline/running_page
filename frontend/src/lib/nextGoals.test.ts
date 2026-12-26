@@ -87,6 +87,8 @@ describe('nextPbGoals', () => {
     const tenK = goals.find((g) => g.key === '10k')!;
     expect(tenK.targetSeconds).toBe(3000);
     expect(tenK.gapSeconds).toBe(120);
+    // 长跑里的 10km 分段可能早就破了 50 分，所以要写明是单独跑
+    expect(tenK.label).toBe('单独跑 10K');
   });
 
   it('取最快的一次作为当前 PB，而非最近一次', () => {

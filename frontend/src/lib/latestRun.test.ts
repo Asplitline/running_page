@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import type { Activity } from '@/data/types';
 import {
   latestRun,
-  paceSeconds,
   weightedPace,
   comparePeers,
   paceRank,
@@ -57,24 +56,6 @@ describe('latestRun', () => {
 
   it('空数据返回 null', () => {
     expect(latestRun([])).toBeNull();
-  });
-});
-
-describe('paceSeconds', () => {
-  it('优先用 moving_time / distance', () => {
-    // 10km / 50 分 = 300 秒每公里
-    const a = mk({ distance: 10000, moving_time: '0:50:00' });
-    expect(paceSeconds(a)).toBe(300);
-  });
-
-  it('时长缺失时回退 average_speed', () => {
-    const a = mk({ moving_time: '', average_speed: 2.5 });
-    expect(paceSeconds(a)).toBe(400);
-  });
-
-  it('两者都缺返回 null', () => {
-    const a = mk({ moving_time: '', average_speed: 0 });
-    expect(paceSeconds(a)).toBeNull();
   });
 });
 

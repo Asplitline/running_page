@@ -128,7 +128,7 @@
 
 ```css
 .eyebrow {
-  display: flex; align-items: center; gap: 10px; margin-bottom: 16px;
+  display: flex; align-items: center; gap: 10px;   /* 不带外边距，间距由使用处给 */
   font-family: var(--font-mono); font-size: 12px;
   letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3);
 }

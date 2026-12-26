@@ -33,7 +33,7 @@ export const chartColors = () => ({
 export const axisProps = (c: ReturnType<typeof chartColors>) => ({
   tickLine: false,
   axisLine: false,
-  tick: { fill: c.ink3, fontSize: 10, fontFamily: c.mono },
+  tick: { fill: c.ink3, fontSize: 11, fontFamily: c.mono },
 });
 
 // 图表内 tooltip 外壳 — 与 Radix Tooltip 视觉一致 (卡片底 + 细边 + 软阴影)

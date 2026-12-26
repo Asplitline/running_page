@@ -36,7 +36,10 @@ export const MonthLogPanel = ({ months }: Props) => {
   return (
     <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {ordered.map((m) => {
-        const { longestRun, longestGap } = streakStats(m.dailyChartValues);
+        const { longestRun, longestGap } = streakStats(
+          // 还没到的日子不算休息
+          m.dailyChartValues.filter((d) => d.day <= m.throughDay)
+        );
         const delta = deltaText(m);
 
         return (
@@ -45,7 +48,7 @@ export const MonthLogPanel = ({ months }: Props) => {
             className="min-w-0 rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-card)] p-4 sm:p-5"
           >
             <div className="flex items-baseline justify-between gap-2">
-              <p className="eyebrow !mb-0">{m.month}</p>
+              <h2 className="eyebrow">{m.month}</h2>
               <span className="font-mono text-xs text-[var(--color-ink-3)]">
                 {m.count} 次跑步
               </span>
@@ -77,6 +80,7 @@ export const MonthLogPanel = ({ months }: Props) => {
               <MonthHeatGrid
                 days={m.dailyChartValues}
                 firstWeekday={m.firstWeekday}
+                throughDay={m.throughDay}
                 month={m.month}
               />
             </div>
@@ -88,7 +92,7 @@ export const MonthLogPanel = ({ months }: Props) => {
 
             <div className="mt-3 grid grid-cols-3 gap-3 border-t border-[var(--color-line)] pt-3">
               <div>
-                <div className="font-mono text-[10px] text-[var(--color-ink-3)]">
+                <div className="font-mono text-[10.5px] text-[var(--color-ink-3)]">
                   平均配速
                 </div>
                 <div className="tnum mt-1 text-sm font-semibold">
@@ -96,7 +100,7 @@ export const MonthLogPanel = ({ months }: Props) => {
                 </div>
               </div>
               <div>
-                <div className="font-mono text-[10px] text-[var(--color-ink-3)]">
+                <div className="font-mono text-[10.5px] text-[var(--color-ink-3)]">
                   最长单次
                 </div>
                 <div className="tnum mt-1 text-sm font-semibold">
@@ -104,7 +108,7 @@ export const MonthLogPanel = ({ months }: Props) => {
                 </div>
               </div>
               <div>
-                <div className="font-mono text-[10px] text-[var(--color-ink-3)]">
+                <div className="font-mono text-[10.5px] text-[var(--color-ink-3)]">
                   总时长
                 </div>
                 <div className="tnum mt-1 text-sm font-semibold">

@@ -8,7 +8,7 @@ import { HEAT_LEVEL_BG } from './heatPalette';
 
 // 热力图的一格。没跑的日子只有提示；跑了一次直接进详情；跑了多次先列出来选。
 
-// after 把点击范围撑满格子间距(3px 的一半)，格子只有 8~11px，缝隙里点空很恼人。
+// after 把点击范围撑满格子间距(3px 的一半)，手机上格子只有十来 px，缝隙里点空很恼人。
 // 描边用墨色：橙色强调色压在橙色格子上看不出来
 const RUN_CELL_CLASS =
   "relative block cursor-pointer rounded-[2px] outline-offset-1 outline-[var(--color-ink)] after:absolute after:-inset-[1.5px] after:content-[''] hover:outline-1 focus-visible:outline-2 aria-expanded:outline-2";

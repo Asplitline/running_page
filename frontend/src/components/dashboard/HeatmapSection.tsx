@@ -39,9 +39,9 @@ const HeatmapSection = ({ activities, throughDate }: Props) => {
       listRowClassName="flex flex-wrap items-end justify-between gap-x-6 gap-y-3"
       leading={
         <div className="flex flex-auto flex-wrap items-baseline justify-between gap-x-6 gap-y-3 lg:flex-1">
-          <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
-            <p className="eyebrow">坚持 · 全年热力</p>
-            <span className="flex items-end gap-2.5 leading-[0.9]">
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
+            <h2 className="eyebrow">坚持 · 全年热力</h2>
+            <span className="flex items-baseline gap-2.5 leading-[0.9]">
               <span className="tnum text-3xl font-extrabold tracking-tight text-[var(--color-ink)]">
                 {activeDays(activities, year)}
               </span>

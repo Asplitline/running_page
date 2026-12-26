@@ -1,8 +1,8 @@
 import { Link } from 'react-router-dom';
 import { activities } from '@/data/activities';
 import { latestDailyMetric } from '@/data/dailyMetrics';
-import { weeklyVolume, thisWeekKm, tracksWithGpsCount } from '@/lib/stats';
-import { formatKm } from '@/lib/format';
+import { anchorDay, weeklyVolume, tracksWithGpsCount } from '@/lib/stats';
+import { usePageTitle } from '@/lib/usePageTitle';
 import { TooltipProvider } from '@/components/ui/Tooltip';
 import HeroBanner from '@/components/dashboard/HeroBanner';
 import HeatmapSection from '@/components/dashboard/HeatmapSection';
@@ -27,7 +27,7 @@ import { WeeklyVolumeChart } from '@/components/charts/WeeklyVolumeChart';
 //   2. PB 已在分析页有全档版本，而英雄区数据条里还有一个「全马 PB」格，
 //      右栏那组卡片是同一页内的第三次复述，撑出约 210px 空白。
 // 现在热力图提为满宽横幅 (满宽后 1024px 以上都能单行画完整年)，PB 栏移除，
-// 下方两卡讲「最近节律」与「下一个目标」—— 后者是首页独有、分析页没有的视角。
+// 下方两卡讲「每周跑量」与「下一个目标」—— 后者是首页独有、分析页没有的视角。
 
 // 数据里最新年份 (不依赖当前时间，保证可复现)
 const latestYear = (): number =>
@@ -38,16 +38,10 @@ const latestYear = (): number =>
 
 // 数据锚点日 YYYY-MM-DD (同样不依赖当前时间)。热力图据此把锚点后的格子
 // 画成"未来"底色，避免年后半段全空被误读成渲染失败
-const latestDate = (): string =>
-  activities.reduce(
-    (max, a) =>
-      a.start_date_local.slice(0, 10) > max
-        ? a.start_date_local.slice(0, 10)
-        : max,
-    ''
-  );
+const latestDate = (): string => anchorDay(activities);
 
 const Home = () => {
+  usePageTitle();
   const year = latestYear();
   const throughDate = latestDate();
 
@@ -55,20 +49,16 @@ const Home = () => {
     <TooltipProvider delayDuration={100}>
       <main className="w-full px-6 py-12 sm:px-10 lg:px-16">
         <div className="flex items-baseline justify-between">
-          <p className="eyebrow">Running Page</p>
-          <Link
-            to="/analysis"
-            className="font-mono text-xs text-[var(--color-ink-2)] hover:text-[var(--color-accent)]"
+          <h1
+            className="text-4xl font-extrabold tracking-tight"
+            style={{ fontFamily: 'var(--font-display)' }}
           >
+            跑步档案
+          </h1>
+          <Link to="/analysis" className="text-link">
             训练分析 →
           </Link>
         </div>
-        <h1
-          className="text-4xl font-extrabold tracking-tight"
-          style={{ fontFamily: 'var(--font-display)' }}
-        >
-          跑步档案
-        </h1>
 
         {/* L1 — 全页唯一焦点。轨迹数与身体状态收进它的数据条 */}
         <HeroBanner
@@ -84,42 +74,28 @@ const Home = () => {
           <HeatmapSection activities={activities} throughDate={throughDate} />
         </section>
 
-        {/* 节律 + 目标。原「峰值 · 个人最佳」栏已移除：PB 在分析页有全档，
+        {/* 每周跑量 + 目标。原「峰值 · 个人最佳」栏已移除：PB 在分析页有全档，
             英雄区数据条也有一格全马 PB，此处是同页第三次复述。
             腾出的位置给「还差多少」——首页独有视角，分析页只讲已发生的事。
             目标面板内部自带双栏(主目标 + 触手可及的突破)，所以给它更宽的
             轨道；它也自带描边与内边距，外层不再重复包一层卡壳。 */}
         <div className="mt-8 grid gap-5 lg:grid-cols-[1fr_1.6fr]">
           <section className="flex min-w-0 flex-col gap-3 rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-card)] p-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-              <p className="eyebrow">节律 · 近 8 周</p>
-              <span className="whitespace-nowrap font-mono text-[11px] text-[var(--color-ink-3)]">
-                本周{' '}
-                <b className="tnum text-[15px] font-bold text-[var(--color-ink)]">
-                  {formatKm(thisWeekKm(activities))}
-                </b>
-                km
-              </span>
-            </div>
+            <h2 className="eyebrow">每周跑量 · 近 8 周</h2>
             <WeeklyVolumeChart weeks={weeklyVolume(activities)} />
           </section>
 
-          <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--color-line)]">
-            <NextGoalsPanel activities={activities} />
-          </div>
+          <NextGoalsPanel activities={activities} />
         </div>
 
         {/* L3 — 折叠线下：最近跑步退为落脚点。
             原先铺 20 条流水 + 汇总卡，占掉全页最大一块面积却只在"想点进某一次"时
             才有用 —— 而那个用途不需要摊开 20 条。现在只讲最近一次，并给它两个
-            参照系 (同类型历史、周节律),三段等宽。全部记录走 /analysis。 */}
+            参照系 (同类型历史、强度分布),三段等宽。全部记录走 /analysis。 */}
         <section className="mt-12 border-t border-[var(--color-line)] pt-8">
           <div className="flex items-baseline justify-between">
-            <p className="eyebrow">最近跑步</p>
-            <Link
-              to="/analysis"
-              className="font-mono text-[11px] text-[var(--color-ink-2)] hover:text-[var(--color-accent)]"
-            >
+            <h2 className="eyebrow">最近跑步</h2>
+            <Link to="/analysis" className="text-link">
               全部记录 →
             </Link>
           </div>

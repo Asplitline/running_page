@@ -13,7 +13,7 @@ import { axisProps, chartColors, ChartEmpty, ChartTooltipBox } from './theme';
 import type { ChartTooltipProps } from './theme';
 
 // 多年月度里程叠加折线 — 年视图的同期对比图。
-// 每年一条线共用 1~12 月的 X 轴,当年粗实线、往年细淡线,
+// 每年一条线共用 1~12 月的 X 轴:当年橙色粗线、去年深灰实线、更早年份虚线,
 // 免去"上下滚动比较两张独立柱图"。
 
 interface Props {
@@ -54,6 +54,18 @@ export const MultiYearTrend = ({
 
   if (!years.length) return <ChartEmpty />;
 
+  // 每年的画法只在这里定，图例、折线、提示框共用，才分得清哪条是哪年
+  const lineStyle = (year: number) => {
+    const age = years.length - 1 - years.findIndex((y) => y.year === year);
+    if (age === 0) return { stroke: c.accent, strokeWidth: 2.5 };
+    if (age === 1) return { stroke: c.ink3, strokeWidth: 1.75 };
+    return {
+      stroke: c.ink3,
+      strokeWidth: 1.25,
+      strokeDasharray: '3 3',
+      strokeOpacity: 0.75,
+    };
+  };
   const latestYear = years[years.length - 1].year;
 
   const renderTooltip = ({ active, payload, label }: ChartTooltipProps) => {
@@ -63,6 +75,7 @@ export const MultiYearTrend = ({
         <span className="mb-1 block text-[var(--color-ink-3)]">{label} 月</span>
         {payload.map((p) => {
           const isLatest = String(p.name) === String(latestYear);
+          const style = lineStyle(Number(p.name));
           return (
             <span
               key={String(p.name)}
@@ -71,10 +84,9 @@ export const MultiYearTrend = ({
               {/* 色块对应折线颜色,tooltip 里也能一眼分清哪年 */}
               <span
                 aria-hidden
-                className="h-0.5 w-3 shrink-0 rounded-full"
+                className="w-4 shrink-0"
                 style={{
-                  background: isLatest ? c.accent : c.ink3,
-                  opacity: isLatest ? 1 : 0.5,
+                  borderTop: `2px ${style.strokeDasharray ? 'dashed' : 'solid'} ${style.stroke}`,
                 }}
               />
               <span className={isLatest ? '' : 'text-[var(--color-ink-3)]'}>
@@ -94,10 +106,7 @@ export const MultiYearTrend = ({
 
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <LineChart
-        data={data}
-        margin={{ top: 8, right: 8, bottom: 0, left: -12 }}
-      >
+      <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -4 }}>
         <CartesianGrid vertical={false} stroke={c.line} strokeDasharray="2 4" />
         <XAxis
           dataKey="month"
@@ -105,13 +114,14 @@ export const MultiYearTrend = ({
           ticks={compact ? MONTH_TICKS_COMPACT : undefined}
           tickFormatter={(m: number) => `${m}月`}
         />
-        <YAxis {...axis} width={44} />
+        <YAxis {...axis} width={44} interval={0} />
         <Tooltip content={renderTooltip} cursor={{ stroke: c.line }} />
         <Legend
           verticalAlign="top"
           height={28}
           iconType="plainline"
           wrapperStyle={{ fontFamily: c.mono, fontSize: 11, color: c.ink3 }}
+          formatter={(name) => <span style={{ color: c.ink3 }}>{name}</span>}
         />
         {years.map((y) => {
           const isLatest = y.year === latestYear;
@@ -120,11 +130,7 @@ export const MultiYearTrend = ({
               key={y.year}
               type="monotone"
               dataKey={String(y.year)}
-              // 当年用强调色粗线,往年淡化 —— 视觉主次即"今年 vs 往年"
-              stroke={isLatest ? c.accent : c.ink3}
-              strokeWidth={isLatest ? 2.5 : 1.25}
-              strokeOpacity={isLatest ? 1 : 0.5}
-              strokeDasharray={isLatest ? undefined : '3 3'}
+              {...lineStyle(y.year)}
               dot={false}
               activeDot={isLatest ? { r: 4 } : { r: 3 }}
             />

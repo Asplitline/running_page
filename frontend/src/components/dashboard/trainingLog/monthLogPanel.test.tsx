@@ -18,6 +18,7 @@ const mkMonth = (over: Partial<MonthLog>): MonthLog => ({
   })),
   prevMonthKm: null,
   prevSamePeriod: false,
+  throughDay: 30,
   firstWeekday: 0,
   ...over,
 });
@@ -79,6 +80,15 @@ describe('MonthLogPanel 环比文案', () => {
     renderPanel([mkMonth({ prevMonthKm: null })]);
     expect(screen.getByText(/最长连跑 9 天/)).toBeDefined();
     expect(screen.getByText(/最长间隔 21 天/)).toBeDefined();
+  });
+
+  it('还没到的日子不算间隔,格子标成未来', () => {
+    renderPanel([mkMonth({ throughDay: 9 })]);
+    expect(screen.queryByText(/最长间隔 21 天/)).toBeNull();
+    const bgOf = (day: string) => screen.getByText(day).style.background;
+    expect(bgOf('9')).not.toContain('heat-future');
+    expect(bgOf('10')).toContain('heat-future');
+    expect(bgOf('30')).toContain('heat-future');
   });
 
   it('空数据显示占位', () => {

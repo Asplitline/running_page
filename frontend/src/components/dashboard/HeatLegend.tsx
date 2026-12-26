@@ -24,13 +24,13 @@ const Swatch = ({ bg, ring }: { bg: string; ring?: boolean }) => (
 
 // showFuture：往年已经过完，没有"未来"格子，图例也不该提
 const HeatLegend = ({ showFuture }: { showFuture: boolean }) => (
-  <div className="flex flex-wrap items-center gap-1.5 font-mono text-[9px] text-[var(--color-ink-3)]">
+  <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-[var(--color-ink-3)]">
     <span>少</span>
     {HEAT_LEVEL_BG.map((bg) => (
       <Swatch key={bg} bg={bg} />
     ))}
     <span>多</span>
-    <span className="ml-1 opacity-70">· 格深 = 当日里程</span>
+    <span className="ml-1">· 格深 = 当日里程</span>
     {showFuture && (
       <>
         <span
@@ -39,7 +39,7 @@ const HeatLegend = ({ showFuture }: { showFuture: boolean }) => (
         />
         <span className="flex items-center gap-1.5">
           <Swatch bg="var(--color-heat-future)" ring />
-          <span className="opacity-70">未来</span>
+          <span>未来</span>
         </span>
       </>
     )}
