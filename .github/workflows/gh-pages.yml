@@ -58,7 +58,6 @@ jobs:
         with:
           path: |
             assets
-            GPX_OUT
             backend/data.db
             frontend/src/static/activities.json
             imported.json

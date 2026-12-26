@@ -33,7 +33,7 @@ export interface Activity {
   start_date: string;
   start_date_local: string;
   location_country: string;
-  summary_polyline: string | null;
+  has_gps: boolean; // 只记有无轨迹，不公开坐标
   average_heartrate: number | null;
   max_heartrate: number | null;
   average_speed: number;

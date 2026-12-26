@@ -40,6 +40,9 @@ jobs:
       - name: Lint with Ruff
         run: uv run ruff check .
 
+      - name: Test with pytest
+        run: uv run pytest -q
+
   node_lint_and_test:
     runs-on: ubuntu-latest
     strategy:

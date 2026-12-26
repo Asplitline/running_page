@@ -122,7 +122,8 @@ uv run python -m backend.sync_garmin.sync "<token_string>" --is-cn
 
 What this does:
 
-- Downloads activities from Garmin China into `GPX_OUT/`
+- Downloads activities from Garmin China into `GPX_OUT/` (gitignored: raw tracks carry
+  exact positions and times, so they stay on your machine)
 - Updates `backend/data.db`
 - Writes `frontend/src/static/activities.json` and `daily_metrics.json`
 
@@ -142,10 +143,11 @@ plus the CI cache avoids that.
 
 In CI the flow is:
 
-1. Restore `.garmin_token/` from the Actions cache
-2. If the cache is empty, bootstrap the file from `GARMIN_SECRET_STRING_CN`
+1. Restore the **encrypted** token from the Actions cache and decrypt it with
+   `GARMIN_SECRET_STRING_CN`
+2. If there is no cache or it cannot be decrypted, write the file from the Secret
 3. Sync with `--tokenstore`; the library refreshes and writes back as needed
-4. Save the cache again — unconditionally, so a failed sync still keeps the
+4. Encrypt and save the cache again — unconditionally, so a failed sync still keeps the
    refreshed token
 
 Each run logs a `[token 观测]` line reporting how long the current refresh token
@@ -183,7 +185,7 @@ SKIP_REVERSE_GEOCODE=true uv run python -m backend.sync_garmin.sync \
 
 Confirm you are replaying the same token by comparing the byte length the CI
 `Inspect Garmin token file` step logged against the local file. Matching lengths
-mean CI never had a rotated copy — it bootstrapped straight from the Secret.
+suggest CI bootstrapped straight from the Secret instead of a rotated copy.
 
 Two traps when copying the value out of `.env`:
 
@@ -193,24 +195,12 @@ Two traps when copying the value out of `.env`:
 ### 5. When the token expires
 
 Regenerate with `make_secret` and update the Secret `GARMIN_SECRET_STRING_CN`.
-That is all — the workflow detects the change and overwrites the cached token
-by itself.
+That is all — the workflow switches to the new token by itself.
 
-It does so by storing a SHA-256 fingerprint of the Secret alongside the token
-file in the cache (the fingerprint only, never the token). On each run bootstrap
-compares the two:
-
-| Cached token | Fingerprint | Action |
-| --- | --- | --- |
-| present | matches Secret | keep it — it may hold a newer rotated token |
-| present | differs | overwrite from the Secret, reset the rotation log |
-| absent | — | bootstrap from the Secret |
-
-This used to require manually deleting the `garmin_token-*` entries under
-**Actions → Caches**, and forgetting was costly. The cache is saved with
-`if: always()`, so **a run that failed on 401 has already stored the dead token
-file**; bootstrap would restore it, skip the Secret, and fail byte-identically —
-making a perfectly good regeneration look like it had failed too.
+Caches in a public repository can be read by workflows of fork pull requests, so
+only ciphertext is cached (`.github/scripts/garmin_token_cache.sh`). The Secret is
+also the encryption key: once it changes, the old cache no longer decrypts and the
+workflow falls back to the new Secret. No manual cache cleanup is needed.
 
 Optional fallback: setting the Secrets `GARMIN_EMAIL` and `GARMIN_PASSWORD` lets
 the library fall back to a credential login when the token file is unusable. Note

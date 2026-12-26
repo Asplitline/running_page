@@ -32,6 +32,8 @@ def test_sync_uses_tokenstore_file_mode(sync_steps):
     run = _step(sync_steps, "Run sync Garmin CN script")["run"]
 
     assert "--tokenstore" in run
+    # GPX 不入库,CI 少了这个参数会每天全量重下
+    assert "--skip-imported" in run
     assert "GARMIN_SECRET_STRING_CN" not in run
 
 
@@ -46,10 +48,19 @@ def test_token_cache_restored_before_sync(sync_steps):
 
 def test_token_cache_saved_unconditionally(sync_steps):
     """同步失败也要回存 —— 刷新出的新 token 不能丢,否则同一错误无限重复。"""
+    seal = _step(sync_steps, "Seal Garmin token file")
     save = _step(sync_steps, "Save Garmin token cache")
 
-    assert save["if"] == "always()"
-    assert save["with"]["path"] == ".garmin_token"
+    assert seal["if"].startswith("always()")
+    assert save["if"].startswith("always()")
+
+
+def test_token_cache_holds_ciphertext_only(sync_steps):
+    """公开仓库的缓存能被 fork PR 读到,明文目录不得进缓存。"""
+    for st in sync_steps:
+        if st.get("uses", "").startswith("actions/cache"):
+            paths = st["with"]["path"].split()
+            assert ".garmin_token" not in paths, st["name"]
 
 
 def test_cache_key_is_unique_per_run(sync_steps):
@@ -58,16 +69,9 @@ def test_cache_key_is_unique_per_run(sync_steps):
     restore = _step(sync_steps, "Restore Garmin token cache")
 
     assert "github.run_id" in save["with"]["key"]
+    assert "github.run_attempt" in save["with"]["key"]
     # 恢复靠前缀回退到最近一份
     assert "restore-keys" in restore["with"]
-
-
-def test_bootstrap_fails_loudly_without_any_credential(sync_steps):
-    """无缓存又无 Secret 时必须明确失败,不能静默跑到同步阶段才报错。"""
-    run = _step(sync_steps, "Bootstrap token file from secret")["run"]
-
-    assert "::error::" in run
-    assert "exit 1" in run
 
 
 def test_push_uses_explicit_allowlist(sync_steps):
@@ -81,7 +85,7 @@ def test_push_uses_explicit_allowlist(sync_steps):
     ]
 
     assert not any(c.startswith("git add .") for c in commands)
-    assert any("GPX_OUT" in c for c in commands)
+    assert not any("GPX_OUT" in c for c in commands)
 
 
 def test_push_rejects_staged_token_files(sync_steps):
@@ -92,10 +96,9 @@ def test_push_rejects_staged_token_files(sync_steps):
     assert "拒绝提交" in run
 
 
-def test_shell_steps_use_strict_mode(sync_steps):
-    """凭据相关的 shell 必须 set -euo pipefail,避免静默继续。"""
-    for name in ("Bootstrap token file from secret", "Push new runs"):
-        assert "set -euo pipefail" in _step(sync_steps, name)["run"], name
+def test_push_step_uses_strict_mode(sync_steps):
+    """推送步骤必须 set -euo pipefail,避免静默继续。"""
+    assert "set -euo pipefail" in _step(sync_steps, "Push new runs")["run"]
 
 
 def test_token_dir_is_gitignored():

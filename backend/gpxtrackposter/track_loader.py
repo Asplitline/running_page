@@ -10,7 +10,6 @@ import concurrent.futures
 import logging
 import os
 
-from backend.generator.db import Activity, init_db
 from backend.synced_data_file_logger import load_synced_file_list
 
 from .exceptions import ParameterError, TrackLoadError
@@ -89,26 +88,6 @@ class TrackLoader:
 
         tracks = self._filter_tracks(tracks)
         # filter out tracks with length < min_length
-        return [t for t in tracks if t.length >= self.min_length]
-
-    def load_tracks_from_db(self, sql_file, is_grid=False):
-        session = init_db(sql_file)
-        if is_grid:
-            activities = (
-                session.query(Activity)
-                .filter(Activity.summary_polyline != "")
-                .order_by(Activity.start_date_local)
-            )
-        else:
-            activities = session.query(Activity).order_by(Activity.start_date_local)
-        tracks = []
-        for activity in activities:
-            t = Track()
-            t.load_from_db(activity)
-            tracks.append(t)
-        print(f"All tracks: {len(tracks)}")
-        tracks = self._filter_tracks(tracks)
-        print(f"After filter tracks: {len(tracks)}")
         return [t for t in tracks if t.length >= self.min_length]
 
     def _filter_tracks(self, tracks):

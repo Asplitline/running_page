@@ -19,7 +19,7 @@ const mk = (over: Partial<Activity>): Activity =>
     start_date: '2024-03-20 00:00:00',
     start_date_local: '2024-03-20 08:00:00',
     location_country: '',
-    summary_polyline: null,
+    has_gps: false,
     average_heartrate: 150,
     max_heartrate: 165,
     average_speed: 3.3,

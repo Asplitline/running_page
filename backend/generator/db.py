@@ -6,6 +6,7 @@ import string
 
 from geopy.geocoders import Nominatim, options
 from sqlalchemy import (
+    Boolean,
     Column,
     Float,
     Integer,
@@ -31,7 +32,8 @@ options.default_user_agent = "running_page"
 options.default_timeout = int(os.getenv("GEOPY_TIMEOUT", "10"))
 # reverse the location (lat, lon) -> location detail
 g = Nominatim(user_agent=randomword())
-SKIP_REVERSE_GEOCODE = os.getenv("SKIP_REVERSE_GEOCODE", "false").lower() == "true"
+# 反查会把起点的街道地址写进公开数据,默认关闭
+SKIP_REVERSE_GEOCODE = os.getenv("SKIP_REVERSE_GEOCODE", "true").lower() == "true"
 
 
 ACTIVITY_KEYS = [
@@ -44,7 +46,7 @@ ACTIVITY_KEYS = [
     "start_date",
     "start_date_local",
     "location_country",
-    "summary_polyline",
+    "has_gps",
     "average_heartrate",
     "max_heartrate",
     "average_speed",
@@ -79,7 +81,8 @@ class Activity(Base):
     start_date = Column(String)
     start_date_local = Column(String)
     location_country = Column(String)
-    summary_polyline = Column(String)
+    # 数据会公开,只记有无轨迹,不存坐标
+    has_gps = Column(Boolean)
     average_heartrate = Column(Float)
     max_heartrate = Column(Float)
     average_speed = Column(Float)
@@ -170,6 +173,8 @@ def update_or_create_activity(session, run_activity):
         ):
             current_elevation_gain = float(run_activity.elevation_gain)
 
+        has_gps = bool(run_activity.map and run_activity.map.summary_polyline)
+
         if not activity:
             start_point = run_activity.start_latlng
             location_country = getattr(run_activity, "location_country", "")
@@ -216,9 +221,7 @@ def update_or_create_activity(session, run_activity):
                 split_paces=run_activity.split_paces,
                 split_heart_rates=run_activity.split_heart_rates,
                 elevation_gain=current_elevation_gain,
-                summary_polyline=(
-                    run_activity.map and run_activity.map.summary_polyline or ""
-                ),
+                has_gps=has_gps,
                 calories=getattr(run_activity, "calories", None),
                 elevation_loss=getattr(run_activity, "elevation_loss", None),
                 min_elevation=getattr(run_activity, "min_elevation", None),
@@ -247,9 +250,7 @@ def update_or_create_activity(session, run_activity):
             activity.split_paces = run_activity.split_paces
             activity.split_heart_rates = run_activity.split_heart_rates
             activity.elevation_gain = current_elevation_gain
-            activity.summary_polyline = (
-                run_activity.map and run_activity.map.summary_polyline or ""
-            )
+            activity.has_gps = has_gps
             activity.calories = getattr(run_activity, "calories", None)
             activity.elevation_loss = getattr(run_activity, "elevation_loss", None)
             activity.min_elevation = getattr(run_activity, "min_elevation", None)
