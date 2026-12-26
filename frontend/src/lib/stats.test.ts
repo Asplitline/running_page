@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import {
   overallStats,
   weeklyVolume,
@@ -138,7 +139,12 @@ describe('heatLevel', () => {
   });
 });
 
-import { statsByYear, longestStreak, latestMonthKm } from './stats';
+import {
+  statsByYear,
+  previousYearKm,
+  runStreaks,
+  latestMonthKm,
+} from './stats';
 
 describe('statsByYear', () => {
   it('仅计 Run，按年升序分组', () => {
@@ -200,15 +206,158 @@ describe('statsByYear', () => {
   });
 });
 
-describe('longestStreak', () => {
-  it('取全局最大 streak', () => {
-    expect(
-      longestStreak([mk({ streak: 1 }), mk({ streak: 4 }), mk({ streak: 2 })])
-    ).toBe(4);
+// 只关心日期与里程的用例走这个简写
+const runOn = (date: string, km = 5, type = 'Run'): Activity =>
+  mk({ type, distance: km * 1000, start_date_local: `${date} 08:00:00` });
+
+describe('previousYearKm', () => {
+  it('当前年 → 上一年只累计到锚点同一天 (含当天)', () => {
+    const acts = [
+      runOn('2025-01-01', 3),
+      runOn('2025-06-15', 4),
+      runOn('2025-06-16', 50),
+      runOn('2026-06-15', 6),
+    ];
+    expect(previousYearKm(acts, 2026)).toEqual({ km: 7, samePeriod: true });
   });
-  it('无 streak 字段 → 0', () => {
-    expect(longestStreak([mk({}), mk({})])).toBe(0);
-    expect(longestStreak([])).toBe(0);
+
+  it('往年 → 上一年按全年累计', () => {
+    const acts = [
+      runOn('2024-01-05', 3),
+      runOn('2024-12-31', 4),
+      runOn('2025-02-01', 5),
+      runOn('2026-06-15', 6),
+    ];
+    expect(previousYearKm(acts, 2025)).toEqual({ km: 7, samePeriod: false });
+  });
+
+  it('锚点为闰日 → 平年截到 2 月 28 日', () => {
+    const acts = [
+      runOn('2023-02-28', 3),
+      runOn('2023-03-01', 50),
+      runOn('2024-02-29', 6),
+    ];
+    expect(previousYearKm(acts, 2024).km).toBe(3);
+  });
+
+  it('锚点为平年 2 月 28 日 → 闰年的 29 日不计入', () => {
+    const acts = [
+      runOn('2024-02-28', 3),
+      runOn('2024-02-29', 50),
+      runOn('2025-02-28', 6),
+    ];
+    expect(previousYearKm(acts, 2025).km).toBe(3);
+  });
+
+  it('里程只计 Run，但锚点取全部活动的最新日期', () => {
+    const acts = [
+      runOn('2025-06-10', 3),
+      runOn('2025-06-18', 4),
+      runOn('2025-06-12', 90, 'cycling'),
+      runOn('2026-06-15', 6),
+      runOn('2026-06-20', 40, 'hiking'),
+    ];
+    expect(previousYearKm(acts, 2026)).toEqual({ km: 7, samePeriod: true });
+  });
+
+  it('上一年没有记录 → 0km，不会错拿更早的年份', () => {
+    const acts = [runOn('2023-06-01', 9), runOn('2025-06-01', 5)];
+    expect(previousYearKm(acts, 2025).km).toBe(0);
+  });
+});
+
+describe('runStreaks', () => {
+  it('空数组 → 全 0', () => {
+    expect(runStreaks([])).toEqual({
+      currentWeeks: 0,
+      longestWeeks: 0,
+      longestDays: 0,
+    });
+  });
+
+  it('自然周从周一起：周日与次日周一属于相邻两周', () => {
+    // 2026-12-20 周日，2026-12-21 周一
+    const acts = [runOn('2026-12-20'), runOn('2026-12-21')];
+    expect(runStreaks(acts)).toMatchObject({
+      currentWeeks: 2,
+      longestWeeks: 2,
+    });
+  });
+
+  it('同一周多次跑步只算 1 周', () => {
+    // 2026-12-14 周一 ~ 2026-12-20 周日
+    const acts = [
+      runOn('2026-12-14'),
+      runOn('2026-12-17'),
+      runOn('2026-12-20'),
+    ];
+    expect(runStreaks(acts).longestWeeks).toBe(1);
+  });
+
+  it('跨年的周不会断开', () => {
+    // 三周分别始于 2025-12-22、12-29 (跨年周)、2026-01-05
+    const acts = [
+      runOn('2025-12-24'),
+      runOn('2026-01-01'),
+      runOn('2026-01-07'),
+    ];
+    expect(runStreaks(acts).currentWeeks).toBe(3);
+  });
+
+  it('中间空一周 → 当前连续重新起算，最长保留历史值', () => {
+    const acts = [
+      runOn('2026-11-02'),
+      runOn('2026-11-09'),
+      runOn('2026-11-16'),
+      runOn('2026-11-30'),
+      runOn('2026-12-07'),
+    ];
+    expect(runStreaks(acts)).toMatchObject({
+      currentWeeks: 2,
+      longestWeeks: 3,
+    });
+  });
+
+  it('当前周还没跑 → 沿用截至上周的连续数，不提前归零', () => {
+    const acts = [
+      runOn('2026-12-09'),
+      runOn('2026-12-16'),
+      runOn('2026-12-21', 30, 'cycling'),
+    ];
+    expect(runStreaks(acts).currentWeeks).toBe(2);
+  });
+
+  it('上周整周没跑 → 当前连续归零', () => {
+    const acts = [
+      runOn('2026-12-02'),
+      runOn('2026-12-09'),
+      runOn('2026-12-21', 30, 'cycling'),
+    ];
+    expect(runStreaks(acts)).toMatchObject({
+      currentWeeks: 0,
+      longestWeeks: 2,
+    });
+  });
+
+  it('最长天数跨月连续、同日去重，且不把骑行算进来', () => {
+    const acts = [
+      runOn('2024-02-28'),
+      runOn('2024-02-29'),
+      runOn('2024-03-01'),
+      runOn('2024-03-01'),
+      runOn('2024-03-02', 30, 'cycling'),
+      runOn('2024-03-03'),
+    ];
+    expect(runStreaks(acts).longestDays).toBe(3);
+  });
+
+  it('输入乱序不影响结果', () => {
+    const acts = [
+      runOn('2026-12-16'),
+      runOn('2026-12-02'),
+      runOn('2026-12-09'),
+    ];
+    expect(runStreaks(acts).currentWeeks).toBe(3);
   });
 });
 
@@ -229,16 +378,49 @@ describe('activeDays', () => {
 });
 
 describe('latestMonthKm', () => {
-  it('取数据最新月的里程 (仅 Run)', () => {
+  it('本月里程，及上月截至同一天的里程', () => {
     const acts = [
-      mk({ distance: 5000, start_date_local: '2026-07-01 08:00:00' }),
-      mk({ distance: 3000, start_date_local: '2026-08-01 08:00:00' }),
-      mk({ distance: 4000, start_date_local: '2026-08-15 08:00:00' }),
+      runOn('2026-07-01', 5),
+      runOn('2026-07-15', 2),
+      runOn('2026-07-16', 50),
+      runOn('2026-08-01', 3),
+      runOn('2026-08-15', 4),
+      runOn('2026-07-02', 90, 'cycling'),
     ];
-    expect(latestMonthKm(acts)).toEqual({ month: '2026-08', km: 7 });
+    expect(latestMonthKm(acts)).toEqual({ month: '2026-08', km: 7, prevKm: 7 });
   });
+
+  it('1 月的上月是去年 12 月', () => {
+    const acts = [
+      runOn('2025-01-05', 50),
+      runOn('2025-12-10', 6),
+      runOn('2025-12-11', 50),
+      runOn('2026-01-10', 4),
+    ];
+    expect(latestMonthKm(acts)).toEqual({ month: '2026-01', km: 4, prevKm: 6 });
+  });
+
+  it('上月天数不足 → 取上月整月，不溢出到本月', () => {
+    const acts = [
+      runOn('2025-02-01', 2),
+      runOn('2025-02-28', 3),
+      runOn('2025-03-01', 7),
+      runOn('2025-03-31', 8),
+    ];
+    expect(latestMonthKm(acts)).toEqual({
+      month: '2025-03',
+      km: 15,
+      prevKm: 5,
+    });
+  });
+
+  it('最新记录是骑行且本月还没跑 → 本月 0km', () => {
+    const acts = [runOn('2026-07-05', 5), runOn('2026-08-06', 30, 'cycling')];
+    expect(latestMonthKm(acts)).toEqual({ month: '2026-08', km: 0, prevKm: 5 });
+  });
+
   it('空数组 → 空月 0km', () => {
-    expect(latestMonthKm([])).toEqual({ month: '', km: 0 });
+    expect(latestMonthKm([])).toEqual({ month: '', km: 0, prevKm: 0 });
   });
 });
 

@@ -3,7 +3,8 @@ import type { Activity, DailyMetric } from '@/data/types';
 import {
   overallStats,
   statsByYear,
-  longestStreak,
+  previousYearKm,
+  runStreaks,
   latestMonthKm,
   ANNUAL_GOAL_KM,
 } from '@/lib/stats';
@@ -21,6 +22,23 @@ interface Props {
   tracks: number;
   metric: DailyMetric | null;
 }
+
+// 基数低于此值时百分比会放大成无意义的数字 (月初尤甚)，改报里程差值。
+// 阈值与训练日志月视图的环比文案一致。
+const LOW_BASE_KM = 30;
+
+// 里程涨跌文案。无可比基数返回 null。
+const deltaText = (km: number, baseKm: number): string | null => {
+  if (baseKm <= 0) return null;
+  const diff = km - baseKm;
+  const arrow = diff > 0 ? '↑' : '↓';
+  const absKm = formatKm(Math.abs(diff));
+  if (baseKm < LOW_BASE_KM) {
+    return absKm === '0' ? '持平' : `${arrow}${absKm}km`;
+  }
+  const absPct = Math.round((Math.abs(diff) / baseKm) * 100);
+  return absPct === 0 ? '持平' : `${arrow}${absPct}%`;
+};
 
 // 年度目标进度环 (SVG)。项目内无现成进度环组件。
 const ProgressRing = ({
@@ -71,16 +89,18 @@ const ProgressRing = ({
   );
 };
 
-// 数据条单元 — 中号主值 + 小号标签。可选 to 使其成为跳详情链接。
+// 数据条单元 — 中号主值 + 小号标签 + 可选补充说明。可选 to 使其成为跳详情链接。
 const Cell = ({
   value,
   unit,
   label,
+  note,
   to,
 }: {
   value: string;
   unit?: string;
   label: string;
+  note?: string;
   to?: string;
 }) => {
   const inner = (
@@ -97,6 +117,11 @@ const Cell = ({
       <div className="mt-1 font-mono text-[9px] uppercase tracking-wide text-[var(--color-ink-3)]">
         {label}
       </div>
+      {note && (
+        <div className="mt-0.5 font-mono text-[9px] text-[var(--color-ink-3)]">
+          {note}
+        </div>
+      )}
     </>
   );
   // 行尾格必须去掉右边框，否则是条悬空竖线。窄屏 2 列 → 第 2n 格在行尾；
@@ -125,7 +150,8 @@ const YearRow = ({
   barPct,
   current,
   dim,
-  deltaKm,
+  delta,
+  deltaBase,
   fasterSec,
 }: {
   year: number;
@@ -136,7 +162,8 @@ const YearRow = ({
   barPct: number;
   current: boolean;
   dim: boolean;
-  deltaKm: number | null;
+  delta: string | null;
+  deltaBase: string;
   fasterSec: number | null;
 }) => (
   <div>
@@ -148,15 +175,25 @@ const YearRow = ({
         {current && ' · 至今'}
       </span>
     </div>
-    <div className="tnum text-2xl font-bold leading-none tracking-tight text-[var(--color-ink)]">
-      {km}
-      <span className="text-[13px] font-semibold text-[var(--color-ink-3)]">
-        {' '}
-        km
+    <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1.5">
+      <span className="tnum text-2xl font-bold leading-none tracking-tight text-[var(--color-ink)]">
+        {km}
+        <span className="text-[13px] font-semibold text-[var(--color-ink-3)]">
+          {' '}
+          km
+        </span>
       </span>
-      {deltaKm != null && deltaKm > 0 && (
-        <span className="ml-2.5 align-middle text-[13px] font-bold text-[var(--color-z2-ink)]">
-          ↑{deltaKm}%
+      {/* 下降用中性色而非红色：跑量回落不是错误，不该抢走视线 */}
+      {delta && (
+        <span className="whitespace-nowrap">
+          <span
+            className={`tnum text-[13px] font-bold ${delta.startsWith('↑') ? 'text-[var(--color-z2-ink)]' : 'text-[var(--color-ink-2)]'}`}
+          >
+            {delta}
+          </span>
+          <span className="ml-1.5 font-mono text-[11px] text-[var(--color-ink-3)]">
+            {deltaBase}
+          </span>
         </span>
       )}
     </div>
@@ -191,8 +228,9 @@ const YearRow = ({
 const HeroBanner = ({ activities, year, tracks, metric }: Props) => {
   const s = overallStats(activities, year);
   const years = statsByYear(activities);
-  const streak = longestStreak(activities);
+  const streaks = runStreaks(activities);
   const month = latestMonthKm(activities);
+  const monthDelta = deltaText(month.km, month.prevKm);
   const pbs = personalRecords(activities);
   const fullPb = pbs.find((p) => p.key === 'full');
 
@@ -200,9 +238,8 @@ const HeroBanner = ({ activities, year, tracks, metric }: Props) => {
   const goalPct = s.thisYearKm / ANNUAL_GOAL_KM;
   const remain = Math.max(0, Math.round(ANNUAL_GOAL_KM - s.thisYearKm));
 
-  // 三年对比：进度条按最大里程年归一化；涨幅相对上一年
+  // 三年对比：进度条按最大里程年归一化；涨跌的基数口径见 previousYearKm
   const maxKm = years.reduce((m, y) => Math.max(m, y.km), 0) || 1;
-  const latestYearNum = years.length ? years[years.length - 1].year : year;
 
   return (
     <div className="mt-8 grid overflow-hidden rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-card)] shadow-[var(--shadow-soft)] lg:grid-cols-[1.05fr_0.95fr]">
@@ -261,8 +298,18 @@ const HeroBanner = ({ activities, year, tracks, metric }: Props) => {
             value={formatKm(month.km)}
             unit="km"
             label={`本月 ${month.month.slice(5)}`}
+            note={
+              monthDelta
+                ? `较上月同期 ${formatKm(month.prevKm)} ${monthDelta}`
+                : undefined
+            }
           />
-          <Cell value={String(streak)} unit="天" label="最长连续" />
+          <Cell
+            value={String(streaks.currentWeeks)}
+            unit="周"
+            label={`当前连续 · 最长 ${streaks.longestWeeks} 周`}
+            note={`按天最长连续 ${streaks.longestDays} 天`}
+          />
           <Cell
             value={fullPb ? formatClock(fullPb.seconds) : '—'}
             label="全马 PB"
@@ -291,14 +338,11 @@ const HeroBanner = ({ activities, year, tracks, metric }: Props) => {
         <div className="flex flex-1 flex-col justify-between gap-6">
           {years.map((y, i) => {
             const prev = i > 0 ? years[i - 1] : null;
-            const deltaKm =
-              prev && prev.km > 0
-                ? Math.round(((y.km - prev.km) / prev.km) * 100)
-                : null;
+            const base = previousYearKm(activities, y.year);
             const fasterSec = prev
               ? Math.round(prev.avgPaceSec - y.avgPaceSec)
               : null;
-            const isCurrent = y.year === latestYearNum;
+            const isCurrent = base.samePeriod;
             return (
               <YearRow
                 key={y.year}
@@ -310,7 +354,12 @@ const HeroBanner = ({ activities, year, tracks, metric }: Props) => {
                 barPct={Math.round((y.km / maxKm) * 100)}
                 current={isCurrent}
                 dim={!isCurrent && i < years.length - 1 && y.km < maxKm}
-                deltaKm={deltaKm}
+                delta={deltaText(y.km, base.km)}
+                deltaBase={
+                  base.samePeriod
+                    ? `较去年同期 ${formatKm(base.km)} km`
+                    : '较上年全年'
+                }
                 fasterSec={fasterSec}
               />
             );

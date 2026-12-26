@@ -9,6 +9,24 @@ export const ANNUAL_GOAL_KM = 1000;
 
 const isRun = (a: Activity): boolean => a.type === 'Run';
 const yearOf = (a: Activity): number => Number(a.start_date_local.slice(0, 4));
+const dayOf = (a: Activity): string => a.start_date_local.slice(0, 10); // YYYY-MM-DD
+
+// 数据锚点日，代替"今天"。取全部活动而非仅 Run：最近只骑了车时，日子也确实过去了。
+const anchorDay = (activities: Activity[]): string =>
+  activities.reduce((max, a) => (dayOf(a) > max ? dayOf(a) : max), '');
+
+// 闭区间 [from, to] 内的跑步里程。日期按字符串比较，所以 to 可以是不存在的日子
+// (如 02-31)，效果就是截到月末，无需另外处理闰年与大小月。
+const runKmBetween = (
+  activities: Activity[],
+  from: string,
+  to: string
+): number =>
+  toKm(
+    activities
+      .filter((a) => isRun(a) && dayOf(a) >= from && dayOf(a) <= to)
+      .reduce((s, a) => s + a.distance, 0)
+  );
 
 export interface OverallStats {
   totalDistanceKm: number; // 累计跑步距离
@@ -117,9 +135,66 @@ export const statsByYear = (activities: Activity[]): YearStat[] => {
     .sort((a, b) => a.year - b.year);
 };
 
-// 最长连续打卡。streak 为后端预计算的"连续活动序号"，取全局最大即最长连续。
-export const longestStreak = (activities: Activity[]): number =>
-  activities.reduce((max, a) => Math.max(max, a.streak ?? 0), 0);
+// 逐年对比的基数：上一年里程。锚点所在年还没过完，只累计到去年同一天；往年取全年。
+export interface PreviousYearKm {
+  km: number;
+  samePeriod: boolean; // true = 同期口径，false = 全年口径
+}
+
+export const previousYearKm = (
+  activities: Activity[],
+  year: number
+): PreviousYearKm => {
+  const anchor = anchorDay(activities);
+  const samePeriod = Number(anchor.slice(0, 4)) === year;
+  const prev = year - 1;
+  const until = samePeriod ? anchor.slice(5) : '12-31';
+  return {
+    km: runKmBetween(activities, `${prev}-01-01`, `${prev}-${until}`),
+    samePeriod,
+  };
+};
+
+// 连续打卡 (仅 Run)。周按自然周 (周一起)，一周内跑过至少一次即算。
+// 不用后端的 streak 字段：它把骑行、徒步也算进连续天数。
+export interface RunStreaks {
+  currentWeeks: number;
+  longestWeeks: number;
+  longestDays: number;
+}
+
+const DAY_MS = 86_400_000;
+const dayIndex = (day: string): number => Date.parse(day) / DAY_MS;
+// 1970-01-01 是周四，补 3 天后整除 7 的边界正好落在周一
+const weekIndex = (day: string): number => Math.floor((dayIndex(day) + 3) / 7);
+
+// 把序号切成若干段连续区间，返回各段长度 (按时间先后)
+const consecutiveLengths = (indexes: number[]): number[] => {
+  const sorted = [...new Set(indexes)].sort((a, b) => a - b);
+  return sorted.reduce<number[]>(
+    (acc, n, i) =>
+      i > 0 && n === sorted[i - 1] + 1
+        ? [...acc.slice(0, -1), acc[acc.length - 1] + 1]
+        : [...acc, 1],
+    []
+  );
+};
+
+export const runStreaks = (activities: Activity[]): RunStreaks => {
+  const days = activities.filter(isRun).map(dayOf);
+  if (days.length === 0) {
+    return { currentWeeks: 0, longestWeeks: 0, longestDays: 0 };
+  }
+  const weeks = days.map(weekIndex);
+  const weekRuns = consecutiveLengths(weeks);
+  // 锚点周还没跑不算断 (这周还没过完)，再往前空一周才归零
+  const gap = weekIndex(anchorDay(activities)) - Math.max(...weeks);
+  return {
+    currentWeeks: gap <= 1 ? weekRuns[weekRuns.length - 1] : 0,
+    longestWeeks: Math.max(...weekRuns),
+    longestDays: Math.max(...consecutiveLengths(days.map(dayIndex))),
+  };
+};
 
 // 某年活跃天数 = 有跑步记录的不同日期数 (仅 Run，与热力日历同口径)。
 export const activeDays = (activities: Activity[], year: number): number =>
@@ -129,19 +204,25 @@ export const activeDays = (activities: Activity[], year: number): number =>
 export interface MonthKm {
   month: string; // YYYY-MM，无数据则空串
   km: number;
+  prevKm: number; // 上月同期：上月 1 日到同一天，上月没有这一天则到月末
 }
 
 export const latestMonthKm = (activities: Activity[]): MonthKm => {
-  const runs = activities.filter(isRun);
-  if (runs.length === 0) return { month: '', km: 0 };
-  const latest = runs.reduce((m, a) => {
-    const mo = a.start_date_local.slice(0, 7); // YYYY-MM
-    return mo > m ? mo : m;
-  }, '');
-  const meters = runs
-    .filter((a) => a.start_date_local.slice(0, 7) === latest)
-    .reduce((s, a) => s + a.distance, 0);
-  return { month: latest, km: toKm(meters) };
+  const anchor = anchorDay(activities);
+  if (!anchor) return { month: '', km: 0, prevKm: 0 };
+  const month = anchor.slice(0, 7);
+  const [y, m] = month.split('-').map(Number);
+  const prevMonth =
+    m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+  return {
+    month,
+    km: runKmBetween(activities, `${month}-01`, anchor),
+    prevKm: runKmBetween(
+      activities,
+      `${prevMonth}-01`,
+      `${prevMonth}-${anchor.slice(8)}`
+    ),
+  };
 };
 
 // 近 8 周跑量趋势 (首页近期状态区用)。以数据里最新一条记录所在日为锚点向前分桶，
