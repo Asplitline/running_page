@@ -90,6 +90,9 @@ jobs:
         run: pnpm install
       - name: Build
         run: PATH_PREFIX=/ pnpm --filter @running-page/frontend build
+      # GitHub Pages 没有 SPA 回退：刷新 /analysis、/runs/:id 会 404，用 404.html 返回应用本身
+      - name: Add SPA fallback
+        run: cp frontend/dist/index.html frontend/dist/404.html
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
