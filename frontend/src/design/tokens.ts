@@ -63,12 +63,6 @@ export const HR_ZONES = [
 
 export type HrZone = (typeof HR_ZONES)[number];
 
-// 语义色 (图表/指标用)
-export const SEMANTIC = {
-  accent: '#EF7D33', // 强调 = Z4 橙
-  route: '#378ADD', // 轨迹蓝
-} as const;
-
 // 默认最大心率估算:220 - 年龄
 export const estimateHrMax = (age: number): number => 220 - age;
 

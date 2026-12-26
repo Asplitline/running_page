@@ -2,8 +2,6 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { Activity } from '@/data/types';
 import { TooltipProvider } from '@/components/ui/Tooltip';
-import StatsBar from './StatsBar';
-import PrSnapshot from './PrSnapshot';
 import HeatmapCalendar from './HeatmapCalendar';
 import HeroBanner from './HeroBanner';
 
@@ -31,21 +29,6 @@ const mk = (over: Partial<Activity>): Activity =>
   }) as Activity;
 
 describe('dashboard', () => {
-  it('StatsBar 渲染累计数字', () => {
-    render(<StatsBar activities={[mk({ distance: 5000 })]} year={2024} />);
-    expect(screen.getByText('Total')).toBeDefined();
-    expect(screen.getByText('Runs')).toBeDefined();
-  });
-
-  it('PrSnapshot 空数据显示占位', () => {
-    render(
-      <MemoryRouter>
-        <PrSnapshot activities={[mk({ distance: 3000 })]} />
-      </MemoryRouter>
-    );
-    expect(screen.getByText('暂无符合距离档的记录')).toBeDefined();
-  });
-
   it('HeatmapCalendar 渲染不崩 (有 Tooltip Provider)', () => {
     render(
       <TooltipProvider>

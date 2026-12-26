@@ -2,9 +2,8 @@ import { render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { Tabs } from './Tabs';
 import { Tooltip, TooltipProvider } from './Tooltip';
-import { Dialog } from './Dialog';
 
-// S4 verify:三件套能渲染 + Radix 行为挂载正常。
+// S4 verify:Tabs / Tooltip 能渲染 + Radix 行为挂载正常。
 
 const TabsHarness = () => {
   const [v, setV] = useState('day');
@@ -40,14 +39,5 @@ describe('components/ui', () => {
       </TooltipProvider>
     );
     expect(screen.getByRole('button', { name: '指标' })).toBeDefined();
-  });
-
-  it('Dialog 渲染 trigger', () => {
-    render(
-      <Dialog title="年度总结" trigger={<button>打开</button>}>
-        内容
-      </Dialog>
-    );
-    expect(screen.getByRole('button', { name: '打开' })).toBeDefined();
   });
 });

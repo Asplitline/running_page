@@ -1,6 +1,5 @@
 import {
   timelineEvents,
-  timelineByYear,
   tierByGainPct,
   tierByMilestone,
   isRace,
@@ -292,31 +291,5 @@ describe('goalEvents', () => {
   it('无 10K 记录时不产生 10K 目标', () => {
     const acts = [mk({ run_id: 1, distance: 5000 })];
     expect(goalEvents(acts).filter((g) => g.label === '10K')).toHaveLength(0);
-  });
-});
-
-describe('timelineByYear', () => {
-  it('按年分组并带该年汇总，目标组排最后', () => {
-    const acts = [
-      mk({
-        run_id: 1,
-        distance: 120000,
-        start_date_local: '2024-05-09 08:00:00',
-      }),
-      mk({
-        run_id: 2,
-        distance: 60000,
-        start_date_local: '2025-01-10 08:00:00',
-      }),
-    ];
-    const groups = timelineByYear(acts);
-    expect(groups[0].year).toBe('2024');
-    expect(groups[0].runs).toBe(1);
-    expect(groups[0].km).toBe(120);
-    expect(groups[groups.length - 1].year).toBe('goal');
-  });
-
-  it('无数据返回空数组', () => {
-    expect(timelineByYear([])).toEqual([]);
   });
 });

@@ -330,38 +330,3 @@ export const timelineEvents = (activities: Activity[]): TimelineEvent[] => {
     a.date.localeCompare(b.date)
   );
 };
-
-// 按年分组 (渲染层要年份带 + 该年汇总)。未来目标归入 'goal' 组。
-export interface TimelineYearGroup {
-  year: string; // '2024' | 'goal'
-  events: TimelineEvent[];
-  runs: number; // 该年跑步次数
-  km: number; // 该年里程
-}
-
-export const timelineByYear = (activities: Activity[]): TimelineYearGroup[] => {
-  const events = timelineEvents(activities);
-  const runs = activities.filter(isRun);
-  const groups = new Map<string, TimelineEvent[]>();
-  for (const e of events) {
-    const y = e.kind === 'goal' ? 'goal' : e.date.slice(0, 4);
-    groups.set(y, [...(groups.get(y) ?? []), e]);
-  }
-  return [...groups.entries()]
-    .map(([year, list]) => {
-      const yearRuns = runs.filter(
-        (a) => a.start_date_local.slice(0, 4) === year
-      );
-      return {
-        year,
-        events: list,
-        runs: yearRuns.length,
-        km: toKm(yearRuns.reduce((s, a) => s + a.distance, 0)),
-      };
-    })
-    .sort((a, b) => {
-      if (a.year === 'goal') return 1;
-      if (b.year === 'goal') return -1;
-      return a.year.localeCompare(b.year);
-    });
-};
