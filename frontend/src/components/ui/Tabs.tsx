@@ -86,8 +86,21 @@ export const Tabs = ({
   );
 };
 
-const Panel = ({ value, children }: { value: string; children: ReactNode }) => (
-  <RadixTabs.Content value={value} className="mt-4 outline-none">
+// 面板默认可被 Tab 聚焦；内容自带焦点入口时传 focusable={false}，免得多停一下
+const Panel = ({
+  value,
+  children,
+  focusable = true,
+}: {
+  value: string;
+  children: ReactNode;
+  focusable?: boolean;
+}) => (
+  <RadixTabs.Content
+    value={value}
+    tabIndex={focusable ? 0 : -1}
+    className="mt-4 outline-none"
+  >
     {children}
   </RadixTabs.Content>
 );

@@ -6,8 +6,9 @@ import { toKm } from './format';
 // 参照老前端 src/components/ActivityList/index.tsx 的聚合规则重写，
 // 风格对齐本文件所在目录既有代码。
 
-const isRun = (a: Activity): boolean => a.type === 'Run';
-const yearOf = (a: Activity): number => Number(a.start_date_local.slice(0, 4));
+export const isRun = (a: Activity): boolean => a.type === 'Run';
+export const yearOf = (a: Activity): number =>
+  Number(a.start_date_local.slice(0, 4));
 const monthKeyOf = (a: Activity): string => a.start_date_local.slice(0, 7); // YYYY-MM
 
 // ---- 训练档案专用 PB 算法 (与 lib/analytics.ts::personalRecords 不同源，

@@ -1,7 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 import type { Activity } from '@/data/types';
-import { heatmapByDay, heatLevel } from '@/lib/stats';
-import { Tooltip } from '@/components/ui/Tooltip';
+import { runsByDay } from '@/lib/runArchive';
+import { heatmapByDay } from '@/lib/stats';
+import { DayRunsPicker } from './DayRunsPicker';
+import { HeatmapDayCell } from './HeatmapDayCell';
+import { nextRunDay } from './heatmapNav';
 import {
   HEAT_AXIS_W,
   HEAT_GAP,
@@ -19,16 +23,12 @@ import type { HeatLayout } from './heatmapLayout';
 // overflow-x-auto 兜底,结果是年末月份被静默裁掉且没有滚动提示,
 // 用户既看不到数据也不知道能滚。
 
-// 档位 → 背景色 token。用热力专用暖色梯度(非心率分区 Z1-Z5):
-// 距离是单调量,色阶必须同色系由浅到深,绿→黄→红的分区色会让相邻档看着无序。
-const LEVEL_BG = [
-  'var(--color-heat-0)',
-  'var(--color-heat-1)',
-  'var(--color-heat-2)',
-  'var(--color-heat-3)',
-  'var(--color-heat-4)',
-  'var(--color-heat-5)',
-] as const;
+// 实测前按视口估算可用宽度，边距与首页 main 的 px-6 / sm:px-10 / lg:px-16 对应
+const estimateWidth = (): number => {
+  const viewport = document.documentElement.clientWidth;
+  if (viewport >= 1024) return viewport - 128;
+  return viewport - (viewport >= 640 ? 80 : 48);
+};
 
 const WEEKDAY_LABELS = ['', '一', '', '三', '', '五', ''] as const;
 
@@ -55,14 +55,42 @@ interface Props {
 
 const HeatmapCalendar = ({ activities, year, throughDate }: Props) => {
   const byDay = heatmapByDay(activities, year);
+  const dayRuns = runsByDay(activities, year);
+  const runDays = [...dayRuns.keys()];
   const days = daysOfYear(year);
   const firstWeekday = new Date(`${year}-01-01T00:00:00`).getDay(); // 0=周日
 
   const hostRef = useRef<HTMLDivElement>(null);
-  // 初值给单行满格:首屏(桌面居多)直接命中,避免先画窄再跳宽的闪动
-  const [layout, setLayout] = useState<HeatLayout>({ segments: 1, cell: 11 });
+  // 后退时滚动位置的恢复早于下面的实测。初值若总是单行，手机上页面会先矮一截，
+  // 滚动就恢复不到原处
+  const [layout, setLayout] = useState<HeatLayout>(() =>
+    pickHeatLayout(estimateWidth(), year, firstWeekday)
+  );
 
-  useEffect(() => {
+  // 方向键移动的当前格；没移动过时停在最近一次跑步
+  const [cursor, setCursor] = useState<string | null>(null);
+  const focusDay = cursor ?? runDays[runDays.length - 1];
+  const [openDay, setOpenDay] = useState<string | null>(null);
+  const pickerId = useId();
+
+  const focusCell = (date: string) =>
+    hostRef.current
+      ?.querySelector<HTMLElement>(`[data-day="${date}"]`)
+      ?.focus();
+
+  const onGridKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    // 带修饰键的是浏览器快捷键，例如 Cmd+← 后退
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const from = (e.target as HTMLElement).dataset.day;
+    const to = from ? nextRunDay(runDays, from, e.key) : null;
+    if (to === null) return;
+    e.preventDefault(); // 方向键和 Home/End 不再滚动页面
+    setCursor(to);
+    focusCell(to);
+  };
+
+  // 绘制前量好宽度：切换年份会重新挂载，晚一步就会先闪一下单行布局
+  useLayoutEffect(() => {
     const host = hostRef.current;
     if (!host) return;
 
@@ -95,7 +123,13 @@ const HeatmapCalendar = ({ activities, year, throughDate }: Props) => {
 
   return (
     // 无 overflow:装不下要靠上面的分段解决,不用滚动条掩盖
-    <div ref={hostRef} className="flex w-full flex-col gap-3.5">
+    <div
+      ref={hostRef}
+      role="group"
+      aria-label={`${year} 年跑步热力图，用方向键切换跑步日`}
+      onKeyDown={onGridKeyDown}
+      className="flex w-full flex-col gap-3.5"
+    >
       {Array.from({ length: segments }, (_, s) => {
         const from = bounds[s];
         const to = bounds[s + 1];
@@ -165,42 +199,39 @@ const HeatmapCalendar = ({ activities, year, throughDate }: Props) => {
                     aria-hidden="true"
                   />
                 ))}
-                {slice.map((date) => {
-                  const item = byDay.get(date);
-                  const isFuture = throughDate ? date > throughDate : false;
-                  const level = heatLevel(item?.distanceKm ?? 0);
-                  return (
-                    <Tooltip
-                      key={date}
-                      content={
-                        <span className="tnum font-mono">
-                          {date}
-                          {item
-                            ? ` · ${item.distanceKm}km · ${item.count} 次`
-                            : isFuture
-                              ? ' · 未来'
-                              : ' · 未跑'}
-                        </span>
-                      }
-                    >
-                      <div
-                        className="rounded-[2px]"
-                        style={{
-                          height: cell,
-                          width: cell,
-                          background: isFuture
-                            ? 'var(--color-heat-future)'
-                            : LEVEL_BG[level],
-                        }}
-                      />
-                    </Tooltip>
-                  );
-                })}
+                {slice.map((date) => (
+                  <HeatmapDayCell
+                    key={date}
+                    date={date}
+                    size={cell}
+                    isFuture={throughDate ? date > throughDate : false}
+                    day={byDay.get(date)}
+                    runs={dayRuns.get(date) ?? []}
+                    focusable={date === focusDay}
+                    pickerId={pickerId}
+                    expanded={date === openDay}
+                    onToggle={(d) => {
+                      setCursor(d);
+                      setOpenDay((prev) => (prev === d ? null : d));
+                    }}
+                  />
+                ))}
               </div>
             </div>
           </div>
         );
       })}
+      {openDay && (
+        <DayRunsPicker
+          id={pickerId}
+          date={openDay}
+          runs={dayRuns.get(openDay) ?? []}
+          onClose={() => {
+            setOpenDay(null);
+            focusCell(openDay);
+          }}
+        />
+      )}
     </div>
   );
 };

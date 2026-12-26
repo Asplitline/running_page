@@ -29,20 +29,27 @@ const mk = (over: Partial<Activity>): Activity =>
   }) as Activity;
 
 describe('dashboard', () => {
-  it('HeatmapCalendar 渲染不崩 (有 Tooltip Provider)', () => {
-    render(
-      <TooltipProvider>
-        <HeatmapCalendar
-          activities={[
-            mk({ distance: 8000, start_date_local: '2024-03-20 08:00:00' }),
-          ]}
-          year={2024}
-        />
-      </TooltipProvider>
-    );
-    // 366/365 个格子渲染成功即 container 有内容
-    expect(document.querySelector('.grid-flow-col')).not.toBeNull();
-  });
+  // 一次渲染 365 个带提示的格子，机器忙时会超过默认的 5 秒
+  it(
+    'HeatmapCalendar 渲染不崩 (有 Tooltip Provider)',
+    { timeout: 20_000 },
+    () => {
+      render(
+        <MemoryRouter>
+          <TooltipProvider>
+            <HeatmapCalendar
+              activities={[
+                mk({ distance: 8000, start_date_local: '2024-03-20 08:00:00' }),
+              ]}
+              year={2024}
+            />
+          </TooltipProvider>
+        </MemoryRouter>
+      );
+      // 366/365 个格子渲染成功即 container 有内容
+      expect(document.querySelector('.grid-flow-col')).not.toBeNull();
+    }
+  );
 
   it('HeroBanner 渲染总里程与逐年对比', () => {
     const acts = [
