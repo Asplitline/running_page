@@ -4,12 +4,12 @@ import { MemoryRouter } from 'react-router-dom';
 import type { Activity, DailyMetric } from '@/data/types';
 import HeroBanner from './HeroBanner';
 
-const runOn = (date: string, km: number): Activity =>
+const runOn = (date: string, km: number, time = '0:25:00'): Activity =>
   ({
     run_id: 1,
     name: 'test',
     distance: km * 1000,
-    moving_time: '0:25:00',
+    moving_time: time,
     type: 'Run',
     start_date_local: `${date} 08:00:00`,
     has_gps: false,
@@ -75,6 +75,58 @@ describe('HeroBanner 同期对比', () => {
       runOn('2026-06-15', 999),
     ]);
     expect(container.textContent).toContain('持平较去年同期');
+  });
+});
+
+describe('HeroBanner 配速对比', () => {
+  it('当前年变慢也显示，基数为去年同期而非全年', () => {
+    const { container } = renderHero([
+      runOn('2025-03-01', 10, '0:50:00'),
+      runOn('2025-12-01', 10, '1:30:00'),
+      runOn('2026-06-15', 10, '0:54:10'),
+    ]);
+    expect(container.textContent).toContain('配速 5:25 慢 25″');
+    expect(screen.getByText('慢 25″').className).not.toContain('z2');
+  });
+
+  it('当前年变快', () => {
+    const { container } = renderHero([
+      runOn('2025-03-01', 10, '0:50:00'),
+      runOn('2026-06-15', 10, '0:49:00'),
+    ]);
+    expect(container.textContent).toContain('配速 4:54 快 6″');
+  });
+
+  it('往年之间按全年比较', () => {
+    const { container } = renderHero([
+      runOn('2024-01-01', 10, '0:50:00'),
+      runOn('2024-12-01', 10, '1:10:00'),
+      runOn('2025-02-01', 10, '0:55:00'),
+      runOn('2026-01-15', 10, '0:55:00'),
+    ]);
+    expect(container.textContent).toContain('配速 5:30 快 30″');
+  });
+
+  it('配速相同或今年没有时长时不显示配速对比', () => {
+    const paceDelta = (time: string) => {
+      const { container, unmount } = renderHero([
+        runOn('2025-03-01', 10, '0:50:00'),
+        runOn('2026-06-15', 10, time),
+      ]);
+      const text = container.textContent;
+      unmount();
+      return text;
+    };
+    expect(paceDelta('0:50:00')).not.toMatch(/[快慢] \d/);
+    expect(paceDelta('')).not.toMatch(/[快慢] \d/);
+  });
+
+  it('去年同期没有跑步时不显示配速对比', () => {
+    const { container } = renderHero([
+      runOn('2025-12-01', 10, '0:50:00'),
+      runOn('2026-06-15', 10, '0:55:00'),
+    ]);
+    expect(container.textContent).not.toMatch(/[快慢] \d/);
   });
 });
 

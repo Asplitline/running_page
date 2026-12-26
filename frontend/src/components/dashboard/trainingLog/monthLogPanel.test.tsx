@@ -17,6 +17,7 @@ const mkMonth = (over: Partial<MonthLog>): MonthLog => ({
     km: i < 9 ? 10 : 0,
   })),
   prevMonthKm: null,
+  prevSamePeriod: false,
   firstWeekday: 0,
   ...over,
 });
@@ -43,6 +44,30 @@ describe('MonthLogPanel 环比文案', () => {
   it('里程下降时用减号', () => {
     renderPanel([mkMonth({ distanceKm: 83.2, prevMonthKm: 119 })]);
     expect(screen.getByText('−30% vs 上月')).toBeDefined();
+  });
+
+  it('未过完的月写明与上月同期比', () => {
+    renderPanel([
+      mkMonth({ distanceKm: 40.2, prevMonthKm: 65.2, prevSamePeriod: true }),
+    ]);
+    expect(screen.getByText('−38% vs 上月同期')).toBeDefined();
+  });
+
+  it('同期持平时写明口径', () => {
+    renderPanel([
+      mkMonth({ distanceKm: 65.2, prevMonthKm: 65.2, prevSamePeriod: true }),
+    ]);
+    expect(screen.getByText('与上月同期持平')).toBeDefined();
+  });
+
+  it('变化不足 1% 时显示持平,不显示 0%', () => {
+    renderPanel([mkMonth({ distanceKm: 100.2, prevMonthKm: 100 })]);
+    expect(screen.getByText('与上月持平')).toBeDefined();
+  });
+
+  it('上月同期没跑时不显示环比', () => {
+    renderPanel([mkMonth({ prevMonthKm: 0, prevSamePeriod: true })]);
+    expect(screen.queryByText(/上月/)).toBeNull();
   });
 
   it('最早一月无上月数据时不显示环比', () => {

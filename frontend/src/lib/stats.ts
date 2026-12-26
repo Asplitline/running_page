@@ -15,18 +15,49 @@ const dayOf = (a: Activity): string => a.start_date_local.slice(0, 10); // YYYY-
 const anchorDay = (activities: Activity[]): string =>
   activities.reduce((max, a) => (dayOf(a) > max ? dayOf(a) : max), '');
 
-// 闭区间 [from, to] 内的跑步里程。日期按字符串比较，所以 to 可以是不存在的日子
+// 闭区间 [from, to] 内的跑步。日期按字符串比较，所以 to 可以是不存在的日子
 // (如 02-31)，效果就是截到月末，无需另外处理闰年与大小月。
+const runsBetween = (
+  activities: Activity[],
+  from: string,
+  to: string
+): Activity[] =>
+  activities.filter((a) => isRun(a) && dayOf(a) >= from && dayOf(a) <= to);
+
+const sumMeters = (runs: Activity[]): number =>
+  runs.reduce((s, a) => s + a.distance, 0);
+
 const runKmBetween = (
   activities: Activity[],
   from: string,
   to: string
-): number =>
-  toKm(
-    activities
-      .filter((a) => isRun(a) && dayOf(a) >= from && dayOf(a) <= to)
-      .reduce((s, a) => s + a.distance, 0)
-  );
+): number => toKm(sumMeters(runsBetween(activities, from, to)));
+
+// 平均配速 秒/km = 总时长 / 总距离，无距离则 0
+export const avgPaceSecOf = (meters: number, seconds: number): number =>
+  meters > 0 ? Math.round(seconds / (meters / 1000)) : 0;
+
+// 基数低于此值时百分比会放大成无意义的数字 (如 14.9→92.3 是 +519%)，改报里程差值
+export const LOW_BASE_KM = 30;
+
+// 里程涨跌。只给数值与方向，符号和文案由各处自己定；无可比基数返回 null。
+export interface KmDelta {
+  dir: 'up' | 'down' | 'flat';
+  value: number; // 变化幅度的绝对值
+  unit: '%' | 'km';
+}
+
+export const kmDelta = (km: number, baseKm: number): KmDelta | null => {
+  if (baseKm <= 0) return null;
+  const diff = km - baseKm;
+  const lowBase = baseKm < LOW_BASE_KM;
+  const value = lowBase
+    ? Math.round(Math.abs(diff) * 10) / 10
+    : Math.round((Math.abs(diff) / baseKm) * 100);
+  const unit = lowBase ? 'km' : '%';
+  if (value === 0) return { dir: 'flat', value, unit };
+  return { dir: diff > 0 ? 'up' : 'down', value, unit };
+};
 
 export interface OverallStats {
   totalDistanceKm: number; // 累计跑步距离
@@ -122,20 +153,31 @@ export const statsByYear = (activities: Activity[]): YearStat[] => {
     acc.set(y, cur);
   }
   return [...acc.entries()]
-    .map(([year, v]) => {
-      const km = v.meters / 1000;
-      return {
-        year,
-        km: toKm(v.meters),
-        runs: v.runs,
-        avgPaceSec: km > 0 ? Math.round(v.sec / km) : 0,
-        avgHr: v.hrN > 0 ? Math.round(v.hrSum / v.hrN) : null,
-      };
-    })
+    .map(([year, v]) => ({
+      year,
+      km: toKm(v.meters),
+      runs: v.runs,
+      avgPaceSec: avgPaceSecOf(v.meters, v.sec),
+      avgHr: v.hrN > 0 ? Math.round(v.hrSum / v.hrN) : null,
+    }))
     .sort((a, b) => a.year - b.year);
 };
 
-// 逐年对比的基数：上一年里程。锚点所在年还没过完，只累计到去年同一天；往年取全年。
+// 逐年对比的基数：上一年的跑步。锚点所在年还没过完，只取到去年同一天；往年取全年。
+const previousYearRuns = (
+  activities: Activity[],
+  year: number
+): { runs: Activity[]; samePeriod: boolean } => {
+  const anchor = anchorDay(activities);
+  const samePeriod = Number(anchor.slice(0, 4)) === year;
+  const prev = year - 1;
+  const until = samePeriod ? anchor.slice(5) : '12-31';
+  return {
+    runs: runsBetween(activities, `${prev}-01-01`, `${prev}-${until}`),
+    samePeriod,
+  };
+};
+
 export interface PreviousYearKm {
   km: number;
   samePeriod: boolean; // true = 同期口径，false = 全年口径
@@ -145,14 +187,21 @@ export const previousYearKm = (
   activities: Activity[],
   year: number
 ): PreviousYearKm => {
-  const anchor = anchorDay(activities);
-  const samePeriod = Number(anchor.slice(0, 4)) === year;
-  const prev = year - 1;
-  const until = samePeriod ? anchor.slice(5) : '12-31';
-  return {
-    km: runKmBetween(activities, `${prev}-01-01`, `${prev}-${until}`),
-    samePeriod,
-  };
+  const { runs, samePeriod } = previousYearRuns(activities, year);
+  return { km: toKm(sumMeters(runs)), samePeriod };
+};
+
+// 上一年平均配速，口径同 previousYearKm；没有可比的跑步则 null
+export const previousYearPaceSec = (
+  activities: Activity[],
+  year: number
+): number | null => {
+  const { runs } = previousYearRuns(activities, year);
+  const seconds = runs.reduce(
+    (s, a) => s + durationToSeconds(a.moving_time),
+    0
+  );
+  return avgPaceSecOf(sumMeters(runs), seconds) || null;
 };
 
 // 连续打卡 (仅 Run)。周按自然周 (周一起)，一周内跑过至少一次即算。

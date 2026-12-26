@@ -4,6 +4,8 @@ import {
   overallStats,
   statsByYear,
   previousYearKm,
+  previousYearPaceSec,
+  kmDelta,
   runStreaks,
   latestMonthKm,
   ANNUAL_GOAL_KM,
@@ -28,21 +30,14 @@ interface Props {
   metric: DailyMetric | null;
 }
 
-// 基数低于此值时百分比会放大成无意义的数字 (月初尤甚)，改报里程差值。
-// 阈值与训练日志月视图的环比文案一致。
-const LOW_BASE_KM = 30;
-
 // 里程涨跌文案。无可比基数返回 null。
 const deltaText = (km: number, baseKm: number): string | null => {
-  if (baseKm <= 0) return null;
-  const diff = km - baseKm;
-  const arrow = diff > 0 ? '↑' : '↓';
-  const absKm = formatKm(Math.abs(diff));
-  if (baseKm < LOW_BASE_KM) {
-    return absKm === '0' ? '持平' : `${arrow}${absKm}km`;
-  }
-  const absPct = Math.round((Math.abs(diff) / baseKm) * 100);
-  return absPct === 0 ? '持平' : `${arrow}${absPct}%`;
+  const delta = kmDelta(km, baseKm);
+  if (!delta) return null;
+  if (delta.dir === 'flat') return '持平';
+  const arrow = delta.dir === 'up' ? '↑' : '↓';
+  const value = delta.unit === 'km' ? formatKm(delta.value) : delta.value;
+  return `${arrow}${value}${delta.unit}`;
 };
 
 // 年度目标进度环 (SVG)。项目内无现成进度环组件。
@@ -217,8 +212,15 @@ const YearRow = ({
       <span>{runs} 次</span>
       <span>
         配速 <b className="font-semibold text-[var(--color-ink-2)]">{pace}</b>
-        {fasterSec != null && fasterSec > 0 && (
-          <span className="text-[var(--color-z2-ink)]"> 快 {fasterSec}″</span>
+        {fasterSec != null && fasterSec !== 0 && (
+          <>
+            {' '}
+            <span
+              className={`whitespace-nowrap ${fasterSec > 0 ? 'text-[var(--color-z2-ink)]' : 'text-[var(--color-ink-2)]'}`}
+            >
+              {`${fasterSec > 0 ? '快' : '慢'} ${Math.abs(fasterSec)}″`}
+            </span>
+          </>
         )}
       </span>
       {hr != null && (
@@ -246,7 +248,7 @@ const HeroBanner = ({ activities, year, tracks, metric }: Props) => {
   const goalPct = s.thisYearKm / ANNUAL_GOAL_KM;
   const remain = Math.max(0, Math.round(ANNUAL_GOAL_KM - s.thisYearKm));
 
-  // 三年对比：进度条按最大里程年归一化；涨跌的基数口径见 previousYearKm
+  // 三年对比：进度条按最大里程年归一化；里程与配速的对比基数同口径，见 previousYearKm
   const maxKm = years.reduce((m, y) => Math.max(m, y.km), 0) || 1;
 
   return (
@@ -343,11 +345,10 @@ const HeroBanner = ({ activities, year, tracks, metric }: Props) => {
         </div>
         <div className="flex flex-1 flex-col justify-between gap-6">
           {years.map((y, i) => {
-            const prev = i > 0 ? years[i - 1] : null;
             const base = previousYearKm(activities, y.year);
-            const fasterSec = prev
-              ? Math.round(prev.avgPaceSec - y.avgPaceSec)
-              : null;
+            const basePaceSec = previousYearPaceSec(activities, y.year);
+            const fasterSec =
+              basePaceSec && y.avgPaceSec ? basePaceSec - y.avgPaceSec : null;
             const isCurrent = base.samePeriod;
             return (
               <YearRow

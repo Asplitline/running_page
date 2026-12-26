@@ -1,6 +1,13 @@
 import type { Activity, SplitPace } from '@/data/types';
 import { durationToSeconds } from './analytics';
 import { toKm } from './format';
+import {
+  avgPaceSecOf,
+  latestMonthKm,
+  LOW_BASE_KM,
+  previousYearKm,
+  previousYearPaceSec,
+} from './stats';
 
 // 训练档案二级页面(日/月/年/总) 的聚合纯函数。
 // 参照老前端 src/components/ActivityList/index.tsx 的聚合规则重写，
@@ -126,7 +133,7 @@ const computePeriodMetrics = (runs: Activity[]): PeriodMetrics => {
   }
   return {
     distanceKm: toKm(meters),
-    avgPaceSec: meters > 0 ? Math.round(seconds / (meters / 1000)) : 0,
+    avgPaceSec: avgPaceSecOf(meters, seconds),
     maxDistanceKm: toKm(maxMeters),
     totalSeconds: seconds,
     count: runs.length,
@@ -175,6 +182,7 @@ export interface MonthLog extends PeriodMetrics {
   month: string; // "2024-03"
   dailyChartValues: { day: number; km: number }[]; // 当月每日里程(day=1~当月天数)
   prevMonthKm: number | null; // 上一相邻月里程,供跨月对比;最早一月为 null
+  prevSamePeriod: boolean; // true = 本月未过完,上月只累计到同一天;false = 上月全月
   firstWeekday: number; // 当月 1 号是周几(0=周一 ... 6=周日),日历网格首格偏移用
 }
 
@@ -186,6 +194,7 @@ export const monthlyLog = (activities: Activity[], months = 12): MonthLog[] => {
   const runs = activities.filter(isRun);
   if (runs.length === 0) return [];
 
+  const latest = latestMonthKm(activities);
   const monthKeys = [...new Set(runs.map(monthKeyOf))].sort().reverse();
   const targetMonths = monthKeys.slice(0, months);
 
@@ -213,20 +222,22 @@ export const monthlyLog = (activities: Activity[], months = 12): MonthLog[] => {
           km: Math.round(km * 10) / 10,
         })),
         prevMonthKm: null as number | null,
+        prevSamePeriod: month === latest.month,
         firstWeekday: (jsWeekday + 6) % 7,
       };
     })
     .sort((a, b) => a.month.localeCompare(b.month)) // 时间升序，供图表从左到右展示
-    .map((m, i, all) => ({
-      ...m,
-      prevMonthKm: i === 0 ? null : all[i - 1].distanceKm,
-    }));
+    .map((m, i, all) => {
+      if (m.prevSamePeriod) return { ...m, prevMonthKm: latest.prevKm };
+      return { ...m, prevMonthKm: i === 0 ? null : all[i - 1].distanceKm };
+    });
 };
 
 // ---- 年视图 ----
 
 export interface YearLog extends PeriodMetrics {
   year: number;
+  inProgress: boolean; // true = 数据里最新的一年,还没过完,同比只取去年同期
   monthlyChartValues: { month: number; km: number }[]; // month=1~12
   personalRecords: TrainingLogPersonalRecord[]; // 该年内各距离档最好成绩
 
@@ -242,11 +253,12 @@ export interface YearLog extends PeriodMetrics {
 }
 
 // 同比：正数表示"比去年多/长"，配速与 PB 用秒差(负数=更快)。
+// 未过完的年份,里程与配速只比去年同期;PB 始终比去年全年最好,那才是要破的成绩。
 export interface YearComparison {
   year: number; // 被比较的上一年
-  distanceKmDelta: number;
-  distanceRatio: number | null; // 里程变化比例(0.12 = +12%);上年为 0 则 null
-  avgPaceSecDelta: number; // 配速秒差,负数代表今年更快
+  distanceKmDelta: number | null; // 无可比里程则 null
+  distanceRatio: number | null; // 里程变化比例(0.12 = +12%);无可比里程或同期基数过低则 null
+  avgPaceSecDelta: number | null; // 配速秒差,负数代表今年更快;无可比配速则 null
   prBySecondsDelta: Map<string, number>; // PB key -> 秒差(负数=今年更快)
 }
 
@@ -276,21 +288,31 @@ const weekIndexInYear = (dateStr: string): number => {
   );
 };
 
-const compareYears = (cur: YearLog, prev: YearLog): YearComparison => {
+const compareYears = (
+  cur: YearLog,
+  prev: YearLog,
+  activities: Activity[]
+): YearComparison => {
   const prevPr = new Map(prev.personalRecords.map((p) => [p.key, p.seconds]));
   const prBySecondsDelta = new Map<string, number>();
   for (const pb of cur.personalRecords) {
     const before = prevPr.get(pb.key);
     if (before !== undefined) prBySecondsDelta.set(pb.key, pb.seconds - before);
   }
+  const baseKm = cur.inProgress
+    ? previousYearKm(activities, cur.year).km
+    : prev.distanceKm;
+  const basePaceSec = cur.inProgress
+    ? previousYearPaceSec(activities, cur.year)
+    : prev.avgPaceSec;
+  // 年初同期只有几公里时,比例会大得没有意义
+  const ratioUsable = baseKm > 0 && (!cur.inProgress || baseKm >= LOW_BASE_KM);
   return {
     year: prev.year,
-    distanceKmDelta: Math.round((cur.distanceKm - prev.distanceKm) * 10) / 10,
-    distanceRatio:
-      prev.distanceKm > 0
-        ? (cur.distanceKm - prev.distanceKm) / prev.distanceKm
-        : null,
-    avgPaceSecDelta: cur.avgPaceSec - prev.avgPaceSec,
+    distanceKmDelta:
+      baseKm > 0 ? Math.round((cur.distanceKm - baseKm) * 10) / 10 : null,
+    distanceRatio: ratioUsable ? (cur.distanceKm - baseKm) / baseKm : null,
+    avgPaceSecDelta: basePaceSec ? cur.avgPaceSec - basePaceSec : null,
     prBySecondsDelta,
   };
 };
@@ -333,6 +355,7 @@ export const yearlyLog = (activities: Activity[]): YearLog[] => {
 
     return {
       year,
+      inProgress: previousYearKm(activities, year).samePeriod,
       ...computePeriodMetrics(yearRuns),
       monthlyChartValues,
       weekPulse: weekPulse.map((v) => Math.round(v * 10) / 10),
@@ -346,7 +369,9 @@ export const yearlyLog = (activities: Activity[]): YearLog[] => {
   });
 
   // 同比挂载:与紧邻的前一个有数据的年份比
-  return base.map((y, i) => (i === 0 ? y : { ...y, prev: compareYears(y, base[i - 1]) }));
+  return base.map((y, i) =>
+    i === 0 ? y : { ...y, prev: compareYears(y, base[i - 1], activities) }
+  );
 };
 
 // ---- 总(Lifetime)视图 ----

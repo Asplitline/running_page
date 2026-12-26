@@ -142,6 +142,8 @@ describe('heatLevel', () => {
 import {
   statsByYear,
   previousYearKm,
+  previousYearPaceSec,
+  kmDelta,
   runStreaks,
   latestMonthKm,
 } from './stats';
@@ -263,6 +265,74 @@ describe('previousYearKm', () => {
   it('上一年没有记录 → 0km，不会错拿更早的年份', () => {
     const acts = [runOn('2023-06-01', 9), runOn('2025-06-01', 5)];
     expect(previousYearKm(acts, 2025).km).toBe(0);
+  });
+});
+
+describe('previousYearPaceSec', () => {
+  const paced = (date: string, km: number, time: string, type = 'Run') =>
+    mk({
+      type,
+      distance: km * 1000,
+      moving_time: time,
+      start_date_local: `${date} 08:00:00`,
+    });
+
+  it('当前年 → 去年同期的总时长 ÷ 总距离，不含锚点日之后', () => {
+    const acts = [
+      paced('2025-01-01', 2, '0:10:00'),
+      paced('2025-06-15', 8, '0:32:00'),
+      paced('2025-06-16', 10, '1:30:00'),
+      paced('2025-03-01', 30, '1:00:00', 'cycling'),
+      paced('2026-06-15', 5, '0:25:00'),
+    ];
+    expect(previousYearPaceSec(acts, 2026)).toBe(252);
+  });
+
+  it('往年 → 上一年按全年计算', () => {
+    const acts = [
+      paced('2024-01-05', 5, '0:25:00'),
+      paced('2024-12-31', 5, '0:35:00'),
+      paced('2025-02-01', 5, '0:25:00'),
+      paced('2026-01-10', 5, '0:25:00'),
+    ];
+    expect(previousYearPaceSec(acts, 2025)).toBe(360);
+  });
+
+  it('锚点为闰日 → 平年截到 2 月 28 日', () => {
+    const acts = [
+      paced('2023-02-28', 5, '0:25:00'),
+      paced('2023-03-01', 5, '0:50:00'),
+      paced('2024-02-29', 5, '0:25:00'),
+    ];
+    expect(previousYearPaceSec(acts, 2024)).toBe(300);
+  });
+
+  it('同期没有跑步 → null，不会拿同期之后的记录顶上', () => {
+    const acts = [
+      paced('2025-12-01', 5, '0:25:00'),
+      paced('2026-06-15', 5, '0:25:00'),
+    ];
+    expect(previousYearPaceSec(acts, 2026)).toBeNull();
+  });
+});
+
+describe('kmDelta', () => {
+  it('没有可比基数 → null', () => {
+    expect(kmDelta(10, 0)).toBeNull();
+  });
+
+  it('基数正常 → 百分比', () => {
+    expect(kmDelta(40.2, 65.2)).toEqual({ dir: 'down', value: 38, unit: '%' });
+    expect(kmDelta(45, 30)).toEqual({ dir: 'up', value: 50, unit: '%' });
+  });
+
+  it('基数低于 30km → 里程差值', () => {
+    expect(kmDelta(92.3, 14.9)).toEqual({ dir: 'up', value: 77.4, unit: 'km' });
+  });
+
+  it('四舍五入后为 0 → 持平', () => {
+    expect(kmDelta(999, 1000)?.dir).toBe('flat');
+    expect(kmDelta(5, 5)?.dir).toBe('flat');
   });
 });
 

@@ -1,5 +1,6 @@
 import type { MonthLog } from '@/lib/trainingLog';
 import { streakStats } from '@/lib/trainingLog';
+import { kmDelta } from '@/lib/stats';
 import { formatPace, formatClock } from '@/lib/format';
 import { MonthHeatGrid } from '@/components/charts/MonthHeatGrid';
 
@@ -12,20 +13,15 @@ interface Props {
   months: MonthLog[];
 }
 
-// 环比文案:相对上月的增减。
-// 上月基数过低时百分比会放大成无意义的数字(如 14.9→92.3 显示 +519%),
-// 这类情况改报里程差值。
-const LOW_BASE_KM = 30;
-
-const deltaText = (km: number, prev: number | null): string | null => {
-  if (prev === null || prev <= 0) return null;
-  const diff = km - prev;
-  if (Math.abs(diff) < 0.05) return '与上月持平';
-  const sign = diff > 0 ? '+' : '−';
-  if (prev < LOW_BASE_KM) {
-    return `${sign}${Math.abs(diff).toFixed(1)}km vs 上月`;
-  }
-  return `${sign}${Math.abs(Math.round((diff / prev) * 100))}% vs 上月`;
+// 环比文案:相对上月的增减。未过完的月只与上月同期比,口径与首页「本月」一致。
+const deltaText = (m: MonthLog): string | null => {
+  const delta = kmDelta(m.distanceKm, m.prevMonthKm ?? 0);
+  if (!delta) return null;
+  const base = m.prevSamePeriod ? '上月同期' : '上月';
+  if (delta.dir === 'flat') return `与${base}持平`;
+  const sign = delta.dir === 'up' ? '+' : '−';
+  const value = delta.unit === 'km' ? delta.value.toFixed(1) : delta.value;
+  return `${sign}${value}${delta.unit} vs ${base}`;
 };
 
 export const MonthLogPanel = ({ months }: Props) => {
@@ -41,7 +37,7 @@ export const MonthLogPanel = ({ months }: Props) => {
     <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {ordered.map((m) => {
         const { longestRun, longestGap } = streakStats(m.dailyChartValues);
-        const delta = deltaText(m.distanceKm, m.prevMonthKm);
+        const delta = deltaText(m);
 
         return (
           <div
