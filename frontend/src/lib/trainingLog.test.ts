@@ -170,6 +170,63 @@ describe('monthlyLog', () => {
     expect(result[2].prevMonthKm).toBe(20);
   });
 
+  const runOn = (date: string, km: number, type = 'Run') =>
+    mk({ type, distance: km * 1000, start_date_local: `${date} 08:00:00` });
+
+  it('最新月 → 上月只累计到同一天;往月 → 上月全月', () => {
+    const acts = [
+      runOn('2026-06-30', 40),
+      runOn('2026-07-15', 7),
+      runOn('2026-07-16', 50),
+      runOn('2026-08-15', 9),
+    ];
+    const [, jul, aug] = monthlyLog(acts);
+    expect(jul).toMatchObject({ prevMonthKm: 40, prevSamePeriod: false });
+    expect(aug).toMatchObject({ prevMonthKm: 7, prevSamePeriod: true });
+  });
+
+  it('最新月为 1 月 → 与去年 12 月同期比', () => {
+    const acts = [
+      runOn('2025-12-10', 6),
+      runOn('2025-12-11', 50),
+      runOn('2026-01-10', 4),
+    ];
+    expect(monthlyLog(acts)[1].prevMonthKm).toBe(6);
+  });
+
+  it('上月天数不足 → 取上月整月,闰年含 2 月 29 日', () => {
+    const acts = [
+      runOn('2024-02-29', 3),
+      runOn('2024-03-01', 7),
+      runOn('2024-03-31', 8),
+    ];
+    expect(monthlyLog(acts)[1].prevMonthKm).toBe(3);
+  });
+
+  it('上月同期没跑 → 0,不拿更早的月份顶上', () => {
+    const acts = [runOn('2026-05-01', 9), runOn('2026-07-15', 5)];
+    expect(monthlyLog(acts)[1].prevMonthKm).toBe(0);
+  });
+
+  it('只显示一个月时,最新月仍能取到上月同期', () => {
+    const acts = [runOn('2026-06-01', 9), runOn('2026-07-15', 5)];
+    expect(monthlyLog(acts, 1)[0].prevMonthKm).toBe(9);
+  });
+
+  it('锚点已进入下个月(只骑了车) → 最后一个跑步月按全月比', () => {
+    const acts = [
+      runOn('2026-06-05', 3),
+      runOn('2026-06-28', 4),
+      runOn('2026-07-10', 5),
+      runOn('2026-08-02', 30, 'cycling'),
+    ];
+    expect(monthlyLog(acts)[1]).toMatchObject({
+      month: '2026-07',
+      prevMonthKm: 7,
+      prevSamePeriod: false,
+    });
+  });
+
   it('空数组 → 空', () => {
     expect(monthlyLog([])).toEqual([]);
   });
@@ -466,6 +523,72 @@ describe('yearlyLog 周脉冲与年度补充维度', () => {
     expect(y2025.prev?.distanceKmDelta).toBe(10);
     // 2024 = 6:00/km(360s), 2025 = 5:00/km(300s) → 快 60s
     expect(y2025.prev?.avgPaceSecDelta).toBe(-60);
+  });
+
+  it('当前年 → 里程与配速只比去年同期,PB 仍比去年全年最好', () => {
+    const half = (id: number, date: string, time: string) =>
+      mk({
+        run_id: id,
+        distance: 21100,
+        moving_time: time,
+        start_date_local: `${date} 08:00:00`,
+      });
+    const years = yearlyLog([
+      half(1, '2025-03-01', '2:00:00'),
+      half(2, '2025-12-01', '1:45:00'),
+      half(3, '2026-06-15', '1:50:00'),
+    ]);
+    const y2026 = years.find((y) => y.year === 2026)!;
+    expect(y2026.inProgress).toBe(true);
+    expect(years.find((y) => y.year === 2025)!.inProgress).toBe(false);
+    expect(y2026.prev?.distanceKmDelta).toBe(0);
+    expect(y2026.prev?.avgPaceSecDelta).toBe(-28);
+    expect(y2026.prev?.prBySecondsDelta.get('half')).toBe(300);
+  });
+
+  it('当前年为闰年且锚点是 2 月 29 日 → 平年截到 2 月 28 日', () => {
+    const years = yearlyLog([
+      mk({ distance: 40000, start_date_local: '2023-02-28 08:00:00' }),
+      mk({ distance: 90000, start_date_local: '2023-03-01 08:00:00' }),
+      mk({ distance: 50000, start_date_local: '2024-02-29 08:00:00' }),
+    ]);
+    const prev = years.find((y) => y.year === 2024)!.prev;
+    expect(prev?.distanceKmDelta).toBe(10);
+    expect(prev?.distanceRatio).toBe(0.25);
+  });
+
+  it('去年同期没跑 → 里程与配速无可比基数', () => {
+    const years = yearlyLog([
+      mk({ distance: 40000, start_date_local: '2025-12-01 08:00:00' }),
+      mk({ distance: 50000, start_date_local: '2026-06-15 08:00:00' }),
+    ]);
+    expect(years.find((y) => y.year === 2026)!.prev).toMatchObject({
+      distanceKmDelta: null,
+      distanceRatio: null,
+      avgPaceSecDelta: null,
+    });
+  });
+
+  it('里程比例的低基数限制只管当前年,且恰好 30km 时可用', () => {
+    const ratioOf = (year: number, latest: string) =>
+      yearlyLog([
+        mk({ distance: 10000, start_date_local: '2024-02-01 08:00:00' }),
+        mk({ distance: 30000, start_date_local: '2025-02-01 08:00:00' }),
+        mk({ distance: 60000, start_date_local: `${latest} 08:00:00` }),
+      ]).find((y) => y.year === year)!.prev?.distanceRatio;
+    expect(ratioOf(2025, '2026-02-01')).toBe(2); // 往年基数 10km
+    expect(ratioOf(2026, '2026-02-01')).toBe(1); // 同期基数 30km
+  });
+
+  it('次年只有骑行 → 上一年已过完,按全年比', () => {
+    const y2025 = yearlyLog([
+      mk({ distance: 40000, start_date_local: '2024-03-01 08:00:00' }),
+      mk({ distance: 40000, start_date_local: '2024-12-01 08:00:00' }),
+      mk({ distance: 60000, start_date_local: '2025-06-15 08:00:00' }),
+      mk({ type: 'cycling', start_date_local: '2026-01-02 08:00:00' }),
+    ]).find((y) => y.year === 2025)!;
+    expect(y2025.inProgress).toBe(false);
+    expect(y2025.prev?.distanceKmDelta).toBe(-20);
   });
 
   it('elevationGainM 累加,缺失爬升按 0 计', () => {
