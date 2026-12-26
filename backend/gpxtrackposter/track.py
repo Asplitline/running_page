@@ -234,6 +234,14 @@ class Track:
             for s in t.segments:
                 moving_time += self._calc_moving_time(s.points, 10)
         if self.length == 0:
+            # 佳明可能不给部分汇总字段,先垫上默认值,否则整条活动会因 KeyError 被丢弃
+            duration = self.end_time - self.start_time
+            self.moving_dict = {
+                "distance": 0,
+                "moving_time": duration,
+                "elapsed_time": duration,
+                "average_speed": 0,
+            }
             self._load_gpx_extensions_data(gpx)
             return
         heart_rate_list = []
