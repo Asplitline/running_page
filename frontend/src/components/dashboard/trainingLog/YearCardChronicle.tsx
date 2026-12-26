@@ -2,7 +2,7 @@ import type { YearLog } from '@/lib/trainingLog';
 import { yearStory } from '@/lib/yearNarrative';
 import { formatClock, formatPace } from '@/lib/format';
 import { WeekPulseStrip } from '@/components/charts/WeekPulseStrip';
-import { PbCard } from './yearCardShared';
+import { PbCell, PbGrid } from './PbCell';
 
 // 年份卡 — 用完整句子而不是标签碎片来讲这一年。
 // 顶部一句定性 + 一段展开 + 一句成绩落点(全部规则生成、判据不成立就不出),
@@ -15,7 +15,7 @@ interface Props {
 
 const Fact = ({ label, value }: { label: string; value: string }) => (
   <div className="min-w-0">
-    <div className="font-mono text-[10px] text-[var(--color-ink-3)]">
+    <div className="font-mono text-[10.5px] text-[var(--color-ink-3)]">
       {label}
     </div>
     <div className="tnum mt-0.5 text-sm font-semibold">{value}</div>
@@ -29,9 +29,9 @@ export const YearCardChronicle = ({ year, lifetimeBestSeconds }: Props) => {
   return (
     <div className="rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-card)] p-5 sm:p-7">
       {/* 年份做成时间轴刻度感的行首标记 */}
-      <div className="flex items-baseline gap-3">
+      <h2 className="flex items-baseline gap-3">
         <span
-          className="tnum text-[clamp(28px,4vw,38px)] font-extrabold leading-none tracking-tight text-[var(--color-accent)]"
+          className="tnum text-[clamp(28px,4vw,38px)] font-extrabold leading-none tracking-tight text-[var(--color-z4-ink)]"
           style={{ fontFamily: 'var(--font-display)' }}
         >
           {year.year}
@@ -39,10 +39,10 @@ export const YearCardChronicle = ({ year, lifetimeBestSeconds }: Props) => {
         <span className="text-base font-semibold text-[var(--color-ink)]">
           {story.headline}
         </span>
-      </div>
+      </h2>
 
       {/* 正文段落 — 这一版的主体 */}
-      <div className="mt-3 max-w-[70ch] border-l-2 border-[var(--color-accent)] pl-4">
+      <div className="mt-3 max-w-[70ch]">
         <p className="text-sm leading-[1.9] text-[var(--color-ink-2)]">
           {story.body}
         </p>
@@ -54,10 +54,10 @@ export const YearCardChronicle = ({ year, lifetimeBestSeconds }: Props) => {
       </div>
 
       <div className="mt-5">
-        <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--color-ink-3)]">
+        <p className="mb-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-[var(--color-ink-3)]">
           全年周脉冲 · 一格一周
         </p>
-        <WeekPulseStrip weeks={year.weekPulse} />
+        <WeekPulseStrip weeks={year.weekPulse} throughWeek={year.throughWeek} />
       </div>
 
       {/* 证据行 — 句子里提到的数,在这里可核对 */}
@@ -73,15 +73,20 @@ export const YearCardChronicle = ({ year, lifetimeBestSeconds }: Props) => {
       </div>
 
       {year.personalRecords.length > 0 && (
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {year.personalRecords.map((pb) => (
-            <PbCard
-              key={pb.key}
-              pb={pb}
-              isLifetimeBest={lifetimeBestSeconds.get(pb.key) === pb.seconds}
-              deltaSeconds={prev?.prBySecondsDelta.get(pb.key)}
-            />
-          ))}
+        <div className="mt-4">
+          <PbGrid>
+            {year.personalRecords.map((pb) => (
+              <PbCell
+                key={pb.key}
+                label={pb.label}
+                seconds={pb.seconds}
+                meters={pb.meters}
+                activity={pb.activity}
+                isLifetimeBest={lifetimeBestSeconds.get(pb.key) === pb.seconds}
+                deltaSeconds={prev?.prBySecondsDelta.get(pb.key)}
+              />
+            ))}
+          </PbGrid>
         </div>
       )}
     </div>

@@ -2,6 +2,7 @@ import type { Activity, SplitPace } from '@/data/types';
 import { durationToSeconds } from './analytics';
 import { toKm } from './format';
 import {
+  anchorDay,
   avgPaceSecOf,
   latestMonthKm,
   LOW_BASE_KM,
@@ -25,6 +26,7 @@ export interface TrainingLogPersonalRecord {
   key: string;
   label: string;
   seconds: number;
+  meters: number; // 成绩本身的距离；分段成绩 (1/5/10km) 不等于整次跑步的距离
   activity: Activity;
 }
 
@@ -84,9 +86,9 @@ export const matchingRaceDistance = (
 };
 
 const TRAINING_LOG_PB_SPECS = [
-  { key: '1k', label: '1km', kind: 'window' as const, windowSize: 1 },
-  { key: '5k', label: '5km', kind: 'window' as const, windowSize: 5 },
-  { key: '10k', label: '10km', kind: 'window' as const, windowSize: 10 },
+  { key: '1k', label: '最快 1km', kind: 'window' as const, windowSize: 1 },
+  { key: '5k', label: '最快 5km', kind: 'window' as const, windowSize: 5 },
+  { key: '10k', label: '最快 10km', kind: 'window' as const, windowSize: 10 },
   { key: 'half', label: '半马', kind: 'race' as const, meters: 21097.5 },
   { key: 'full', label: '全马', kind: 'race' as const, meters: 42195 },
 ];
@@ -106,6 +108,10 @@ export const trainingLogPersonalRecords = (
         key: spec.key,
         label: spec.label,
         seconds: found.seconds,
+        meters:
+          spec.kind === 'window'
+            ? spec.windowSize * 1000
+            : found.activity.distance,
         activity: found.activity,
       });
     }
@@ -183,6 +189,7 @@ export interface MonthLog extends PeriodMetrics {
   dailyChartValues: { day: number; km: number }[]; // 当月每日里程(day=1~当月天数)
   prevMonthKm: number | null; // 上一相邻月里程,供跨月对比;最早一月为 null
   prevSamePeriod: boolean; // true = 本月未过完,上月只累计到同一天;false = 上月全月
+  throughDay: number; // 数据到当月几号为止,之后的格子是还没到;已过完的月等于当月天数
   firstWeekday: number; // 当月 1 号是周几(0=周一 ... 6=周日),日历网格首格偏移用
 }
 
@@ -223,6 +230,10 @@ export const monthlyLog = (activities: Activity[], months = 12): MonthLog[] => {
         })),
         prevMonthKm: null as number | null,
         prevSamePeriod: month === latest.month,
+        throughDay:
+          month === latest.month
+            ? Number(anchorDay(activities).slice(8, 10))
+            : dim,
         firstWeekday: (jsWeekday + 6) % 7,
       };
     })
@@ -247,6 +258,8 @@ export interface YearLog extends PeriodMetrics {
   longestStreakDays: number; // 全年最长连跑天数
   peakMonth: { month: number; km: number } | null; // 里程最高的月份
   weekPulse: number[]; // 全年每个自然周的里程(53 或 54 项,下标 0=含 1 月 1 日的那周),无跑动为 0
+
+  throughWeek: number; // 数据到第几周为止(从 1 起),之后的周还没到;已过完的年等于 weekPulse 长度
 
   // ---- 同比 (与前一个有数据的年份对比;最早一年为 null) ----
   prev: YearComparison | null;
@@ -345,20 +358,29 @@ export const yearlyLog = (activities: Activity[]): YearLog[] => {
       weekPulse[week] += a.distance / 1000;
     }
 
-    const monthlyChartValues = [...monthlyMap.entries()].map(
-      ([month, km]) => ({ month, km: Math.round(km * 10) / 10 })
-    );
+    const monthlyChartValues = [...monthlyMap.entries()].map(([month, km]) => ({
+      month,
+      km: Math.round(km * 10) / 10,
+    }));
     const peakMonth = monthlyChartValues.reduce<{
       month: number;
       km: number;
-    } | null>((best, m) => (m.km > 0 && (!best || m.km > best.km) ? m : best), null);
+    } | null>(
+      (best, m) => (m.km > 0 && (!best || m.km > best.km) ? m : best),
+      null
+    );
+
+    const inProgress = previousYearKm(activities, year).samePeriod;
 
     return {
       year,
-      inProgress: previousYearKm(activities, year).samePeriod,
+      inProgress,
       ...computePeriodMetrics(yearRuns),
       monthlyChartValues,
       weekPulse: weekPulse.map((v) => Math.round(v * 10) / 10),
+      throughWeek: inProgress
+        ? weekIndexInYear(anchorDay(activities)) + 1
+        : weekPulse.length,
       personalRecords: trainingLogPersonalRecords(yearRuns),
       elevationGainM: Math.round(elevation),
       activeWeeks: activeWeekIndexes.size,
@@ -377,41 +399,13 @@ export const yearlyLog = (activities: Activity[]): YearLog[] => {
 // ---- 总(Lifetime)视图 ----
 
 export interface LifetimeLog extends PeriodMetrics {
-  yearlyTrend: { year: number; km: number }[];
   personalRecords: TrainingLogPersonalRecord[]; // 生涯 PB
-  milestoneText: string; // 里程碑文案(对齐老前端 getLifetimeMilestoneText)
-  peakYearText: string; // 峰值年份说明文案
-  peakYear: { year: number; km: number } | null; // 历年里程最高的一年
 }
-
-// 生涯累计里程碑阈值(km)。对齐老前端 LifetimePeriodCard.tsx 的单阈值二元判断。
-const LIFETIME_MILESTONE_KM = 2000;
-
-const milestoneText = (totalKm: number): string => {
-  const rounded = Math.floor(totalKm);
-  return rounded >= LIFETIME_MILESTONE_KM
-    ? `已突破 ${LIFETIME_MILESTONE_KM} km 里程碑`
-    : `累计 ${rounded} km，继续冲刺`;
-};
-
-const peakYearText = (peakYear: { year: number; km: number } | null): string =>
-  peakYear ? `${peakYear.year} 是你的跑量峰值年` : '继续积累你的年度峰值';
 
 export const lifetimeLog = (activities: Activity[]): LifetimeLog => {
   const runs = activities.filter(isRun);
-  const metrics = computePeriodMetrics(runs);
-  const years = yearlyLog(activities);
-  const yearlyTrend = years.map((y) => ({ year: y.year, km: y.distanceKm }));
-  const peakYear = yearlyTrend.length
-    ? yearlyTrend.reduce((a, b) => (b.km > a.km ? b : a))
-    : null;
-
   return {
-    ...metrics,
-    yearlyTrend,
+    ...computePeriodMetrics(runs),
     personalRecords: trainingLogPersonalRecords(runs),
-    milestoneText: milestoneText(metrics.distanceKm),
-    peakYearText: peakYearText(peakYear),
-    peakYear,
   };
 };

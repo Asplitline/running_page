@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   overallStats,
   weeklyVolume,
-  thisWeekKm,
+  averageWeekKm,
   acwr,
   tracksWithGpsCount,
 } from './stats';
@@ -523,20 +523,54 @@ describe('weeklyVolume', () => {
     ];
     expect(weeklyVolume(acts, 1)[0].km).toBe(5);
   });
+  it('最近一周只骑了车 → 日子照样往前走，那周是 0', () => {
+    const acts = [
+      mk({ distance: 5000, start_date_local: '2026-08-08 08:00:00' }),
+      mk({
+        type: 'cycling',
+        distance: 30000,
+        start_date_local: '2026-08-15 08:00:00',
+      }),
+    ];
+    expect(weeklyVolume(acts, 2)).toEqual([
+      { weekStart: '2026-08-02', km: 5 },
+      { weekStart: '2026-08-09', km: 0 },
+    ]);
+    expect(acwr(acts)).toBe(0);
+  });
   it('空数组 → 空数组', () => {
     expect(weeklyVolume([])).toEqual([]);
   });
 });
 
-describe('thisWeekKm', () => {
-  it('等于近 8 周趋势的最后一段', () => {
-    const acts = [
-      mk({ distance: 5000, start_date_local: '2026-08-15 08:00:00' }),
-    ];
-    expect(thisWeekKm(acts)).toBe(5);
+describe('weeklyVolume 跨夏令时', () => {
+  const original = process.env.TZ;
+  afterEach(() => {
+    if (original === undefined) delete process.env.TZ;
+    else process.env.TZ = original;
   });
-  it('空数组 → 0', () => {
-    expect(thisWeekKm([])).toBe(0);
+
+  it('每天跑 1 km，每周都是 7 km', () => {
+    process.env.TZ = 'America/New_York';
+    expect(new Date(2026, 6, 1).getTimezoneOffset()).toBe(240); // 时区确实生效
+    const acts = Array.from({ length: 70 }, (_, i) => {
+      const day = new Date(Date.UTC(2026, 2, 9 - i)).toISOString().slice(0, 10);
+      return mk({ distance: 1000, start_date_local: `${day} 08:00:00` });
+    });
+    const weeks = weeklyVolume(acts);
+    expect(weeks.map((w) => w.km)).toEqual(Array(8).fill(7));
+    expect(weeks[7].weekStart).toBe('2026-03-03');
+  });
+});
+
+describe('averageWeekKm', () => {
+  it('停跑的周也算进平均', () => {
+    const week = (km: number) => ({ weekStart: '2026-01-01', km });
+    expect(averageWeekKm([week(10), week(0), week(5)])).toBe(5);
+  });
+
+  it('没有数据 → 0', () => {
+    expect(averageWeekKm([])).toBe(0);
   });
 });
 

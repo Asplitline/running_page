@@ -1,9 +1,10 @@
 import type { SplitPace, SplitHeartRate } from '@/data/types';
 import { formatPace } from '@/lib/format';
-import { hrZoneOf } from '@/design/tokens';
+import type { HrZone } from '@/design/tokens';
 
 // 逐公里分段表格 — 对齐老前端 DayActivitySplitPanel：公里/配速/心率三列，
-// 5 行一页，标记全场最快配速行、最高心率行。
+// 5 行一页，标出全场最快的一公里和心率最高的一公里。
+// 标记只用加粗和文字：颜色在这张表里只表示心率区间，低强度跑步不该冒出红块。
 // 翻页控件单独导出：表格放在整卡链接里时，按钮必须留在链接外面。
 
 const SPLIT_PAGE_SIZE = 5;
@@ -20,14 +21,20 @@ interface Row {
 interface Props {
   splitPaces: SplitPace[];
   splitHeartRates: SplitHeartRate[] | null;
-  hrMax: number;
+  resolveZone: (hr: number) => HrZone | null; // 由调用方用 makeZoneResolver 构造
   page: number; // 从 0 起
 }
+
+const Mark = ({ children }: { children: string }) => (
+  <span className="ml-1.5 text-[11px] font-medium text-[var(--color-ink-2)]">
+    {children}
+  </span>
+);
 
 export const SplitTable = ({
   splitPaces,
   splitHeartRates,
-  hrMax,
+  resolveZone,
   page,
 }: Props) => {
   if (!splitPaces.length) {
@@ -65,16 +72,16 @@ export const SplitTable = ({
 
   return (
     <div>
-      <div className="grid grid-cols-3 gap-2 border-b border-[var(--color-line)] pb-2 font-mono text-[10px] uppercase tracking-wide text-[var(--color-ink-3)]">
+      <div className="grid grid-cols-3 gap-2 border-b border-[var(--color-line)] pb-2 font-mono text-[10.5px] uppercase tracking-wide text-[var(--color-ink-3)]">
         <span>公里</span>
-        <span>配速</span>
-        <span>心率</span>
+        <span>配速 /km</span>
+        <span>心率 bpm</span>
       </div>
       <div className="divide-y divide-[var(--color-line)]">
         {paged.map((r) => {
           const isFastest = r.km === fastest.km;
           const isPeakHr = peakHr != null && r.km === peakHr.km;
-          const zone = r.heartRate ? hrZoneOf(r.heartRate, hrMax) : null;
+          const zone = r.heartRate ? resolveZone(r.heartRate) : null;
           return (
             <div
               key={r.km}
@@ -83,29 +90,16 @@ export const SplitTable = ({
               <span className="font-mono text-[var(--color-ink-3)]">
                 {r.km}K
               </span>
-              <span
-                className={
-                  isFastest
-                    ? 'rounded-[var(--radius-sm)] bg-[var(--color-accent-solid)] px-1.5 py-0.5 font-semibold text-white'
-                    : ''
-                }
-              >
+              <span className={isFastest ? 'font-bold' : ''}>
                 {formatPace(r.paceSeconds)}
+                {isFastest && <Mark>最快</Mark>}
               </span>
               <span
-                className={
-                  isPeakHr
-                    ? 'rounded-[var(--radius-sm)] px-1.5 py-0.5 font-semibold text-white'
-                    : ''
-                }
-                style={{
-                  // 徽章底承载白字，用压深版 (白字于 z5 原色仅 4.08:1)
-                  background: isPeakHr ? 'var(--color-z5-solid)' : undefined,
-                  // 文字用 inkColor(压深版)：原 zone.color 是图表填充色，作文字最低仅 1.85:1
-                  color: !isPeakHr && zone ? zone.inkColor : undefined,
-                }}
+                className={isPeakHr ? 'font-bold' : ''}
+                style={{ color: zone?.inkColor }}
               >
-                {r.heartRate ? `${r.heartRate} bpm` : '--'}
+                {r.heartRate ?? '--'}
+                {isPeakHr && <Mark>最高</Mark>}
               </span>
             </div>
           );

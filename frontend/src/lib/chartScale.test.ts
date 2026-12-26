@@ -1,4 +1,4 @@
-import { paceChartDomain } from './chartScale';
+import { paceChartDomain, paceTicks } from './chartScale';
 
 describe('paceChartDomain', () => {
   it('倒序：首项是慢端，末项是快端 (保证柱高 = 快)', () => {
@@ -51,6 +51,12 @@ describe('paceChartDomain', () => {
     expect(d.domain[0]).toBeGreaterThan(3174);
   });
 
+  it('全程均速比每一公里都快时，参考线也在量程内', () => {
+    const d = paceChartDomain([293, 301, 303, 339], 266)!;
+    expect(d.domain[1]).toBeLessThan(266);
+    expect(d.domain[0]).toBeGreaterThan(339);
+  });
+
   it('单段不抛', () => {
     const d = paceChartDomain([350])!;
     expect(d.domain[0]).toBe(360);
@@ -60,5 +66,17 @@ describe('paceChartDomain', () => {
   it('空数组 / 全为 0 → null', () => {
     expect(paceChartDomain([])).toBeNull();
     expect(paceChartDomain([0, 0])).toBeNull();
+  });
+});
+
+describe('paceTicks', () => {
+  it('刻度是整数间隔、落在量程内、由慢到快', () => {
+    const ticks = paceTicks([385, 339]);
+    expect(ticks).toEqual([380, 370, 360, 350, 340]);
+  });
+
+  it('量程再大也不超过 6 条', () => {
+    expect(paceTicks([1510, 620]).length).toBeLessThanOrEqual(6);
+    expect(paceTicks([1510, 620]).length).toBeGreaterThan(1);
   });
 });

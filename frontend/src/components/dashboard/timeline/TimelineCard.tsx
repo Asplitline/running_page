@@ -1,23 +1,23 @@
 import type { CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import type { TimelineEvent } from '@/lib/timeline';
-import { tierTone } from '@/design/tokens';
-import { formatClock, formatDateDots, formatPace } from '@/lib/format';
+import { tierInk, tierTone } from '@/design/tokens';
+import { formatClock, formatDate, formatPace } from '@/lib/format';
 
 // 单个时间轴事件卡。按 kind 决定分量、按 tier 决定配色。
 //
 // 三档分量 (视觉重量递减,保证一屏内只有少数几个落点):
-//   heavy — 比赛 / 重大突破 / 顶档里程碑:染色边框 + 淡染底 + 侧色条
+//   heavy — 比赛 / 重大突破:染色边框 + 淡染底
 //   mid   — 普通 PB / 里程碑 / 月峰值:仅染色边框
 //   light — 首次质量课:无卡壳,单行文本
 //   goal  — 未达成目标:虚线边框 + 中性灰
 //
-// 配色全部走 --tone 这一个自定义属性,由 tier 注入,
-// 卡内所有元素 (边框/侧条/徽章/大数字/进度条) 都引用它 —— 换档只需换一个值。
+// 配色全部由 tier 注入：--tone 给图形 (边框/底色/进度条)，--tone-ink 给文字。
+// 两者必须分开：色阶原色作文字最低只有 1.59:1。
 
 interface Props {
   event: TimelineEvent;
-  // 卡片贴向轴心的哪一侧 —— 决定侧色条位置与内容对齐方向。
+  // 卡片贴向轴心的哪一侧 —— 决定内容对齐方向。
   // 宽屏左列卡传 'right'(内容右对齐贴轴心),右列卡传 'left'。
   // 窄屏全部单列,panel 用 lg: 断点让镜像只在宽屏生效。
   align?: 'left' | 'right';
@@ -31,11 +31,11 @@ const formatGain = (seconds: number): string => {
   return s === 0 ? `${m} 分` : `${m} 分 ${String(s).padStart(2, '0')} 秒`;
 };
 
-// 事件 → 徽章文案。比赛带奖牌,PB 带档位描述。
+// 事件 → 徽章文案。目标要写清是哪个距离,否则「50:00」看不出是 5K 还是 10K。
 const badgeText = (e: TimelineEvent): string => {
   switch (e.kind) {
     case 'race':
-      return e.gainPct ? `🏅 比赛 · ${e.label} PB` : '🏅 比赛';
+      return e.gainPct ? `比赛 · ${e.label} PB` : '比赛';
     case 'pb':
       return e.tier === 'first' ? `首次达成 · ${e.label}` : `${e.label} PB`;
     case 'milestone':
@@ -45,7 +45,7 @@ const badgeText = (e: TimelineEvent): string => {
     case 'workout':
       return `首次${e.label}`;
     case 'goal':
-      return '下一个目标';
+      return e.label ? `下一个单独跑 ${e.label} 目标` : '下一个里程目标';
   }
 };
 
@@ -87,7 +87,7 @@ const HeroNumber = ({
       className={`tnum font-extrabold leading-[0.95] tracking-tight ${size}`}
       style={{
         fontFamily: 'var(--font-display)',
-        color: muted ? 'var(--color-ink-2)' : 'var(--tone)',
+        color: muted ? 'var(--color-ink-2)' : 'var(--tone-ink)',
       }}
     >
       {value}
@@ -126,7 +126,7 @@ const MetricRow = ({
           <span className="tnum font-mono text-[13px] font-semibold text-[var(--color-ink)]">
             {m.value}
           </span>
-          <span className="font-mono text-[9px] uppercase tracking-[0.09em] text-[var(--color-ink-3)]">
+          <span className="font-mono text-[10.5px] uppercase tracking-[0.09em] text-[var(--color-ink-3)]">
             {m.label}
           </span>
         </div>
@@ -157,14 +157,14 @@ const PbCompare = ({
         />
       </div>
       <div
-        className={`mt-1 flex flex-wrap items-baseline gap-x-1.5 font-mono text-[10px] text-[var(--color-ink-3)]${isRight ? ' lg:justify-end' : ''}`}
+        className={`mt-1 flex flex-wrap items-baseline gap-x-1.5 font-mono text-[10.5px] text-[var(--color-ink-3)]${isRight ? ' lg:justify-end' : ''}`}
       >
         <s>{formatClock(event.prevSeconds)}</s>
         <span>→</span>
-        <b className="font-bold" style={{ color: 'var(--tone)' }}>
+        <b className="font-bold" style={{ color: 'var(--tone-ink)' }}>
           {formatClock(event.seconds!)}
         </b>
-        <span className="font-semibold" style={{ color: 'var(--tone)' }}>
+        <span className="font-semibold" style={{ color: 'var(--tone-ink)' }}>
           ↓ {event.gainPct}% · 快 {formatGain(event.gainSeconds)}
         </span>
       </div>
@@ -184,6 +184,8 @@ const PbSteps = ({
   const fastest = Math.min(...steps.map((s) => s.seconds));
   const slowest = Math.max(...steps.map((s) => s.seconds));
   const span = slowest - fastest;
+  // 列宽要放得下成绩文字：1 小时以上多一段
+  const colWidth = slowest >= 3600 ? 'w-[50px]' : 'w-[36px]';
   // 柱高按"距最快成绩的差距"归一化 —— 直接用 seconds/max 会让 55:49 与 53:23
   // 只差 7%、柱子几乎等高,进步看不出来。这里把差距拉满整个高度区间。
   const heightOf = (sec: number): number =>
@@ -198,7 +200,7 @@ const PbSteps = ({
           return (
             <div
               key={s.date}
-              className="w-[24px] rounded-t-[var(--radius-xs)]"
+              className={`${colWidth} rounded-t-[var(--radius-xs)]`}
               style={{
                 height: `${heightOf(s.seconds)}%`,
                 // 首条是基线(灰),最新一条用档位色,中间过渡色
@@ -217,10 +219,12 @@ const PbSteps = ({
         {steps.map((s, i) => (
           <span
             key={s.date}
-            className="tnum w-[24px] text-center font-mono text-[8px] leading-tight"
+            className={`tnum ${colWidth} text-center font-mono text-[10.5px] leading-tight`}
             style={{
               color:
-                i === steps.length - 1 ? 'var(--tone)' : 'var(--color-ink-3)',
+                i === steps.length - 1
+                  ? 'var(--tone-ink)'
+                  : 'var(--color-ink-3)',
               fontWeight: i === steps.length - 1 ? 600 : 400,
             }}
           >
@@ -249,7 +253,7 @@ const GoalProgress = ({
         style={{ width: `${event.progressPct}%` }}
       />
     </div>
-    <p className="mt-1 font-mono text-[10px] text-[var(--color-ink-3)]">
+    <p className="mt-1 font-mono text-[10.5px] text-[var(--color-ink-3)]">
       已完成 {event.progressPct}%
     </p>
   </>
@@ -262,34 +266,24 @@ const TimelineCard = ({ event, align = 'left' }: Props) => {
   const body = (
     <div
       className={`${SHELL[weight]}${isRight ? (weight === 'light' ? ' lg:justify-end lg:text-right' : ' lg:text-right') : ''}`}
-      style={{ '--tone': tierTone(event.tier) } as CSSProperties}
+      style={
+        {
+          '--tone': tierTone(event.tier),
+          '--tone-ink': tierInk(event.tier),
+        } as CSSProperties
+      }
     >
-      {/* heavy 卡的侧色条 — 交错布局下贴向轴心那一侧 */}
-      {/* 侧色条贴向轴心那一侧:窄屏卡片统一在轴右侧 → 条在左;
-          宽屏左列卡 (isRight) 贴轴心在右 → 条翻到右。
-          必须走 lg: 类 —— inline style 会让断点失效、窄屏也翻到右边。 */}
-      {weight === 'heavy' && (
-        <span
-          aria-hidden
-          className={`absolute inset-y-2 left-0 w-[2.5px] rounded-r-[2px] bg-[var(--tone)]${
-            isRight
-              ? ' lg:left-auto lg:right-0 lg:rounded-l-[2px] lg:rounded-r-none'
-              : ''
-          }`}
-        />
-      )}
-
       {weight === 'light' ? (
         // 轻量:徽章 + 标题 + 日期挤成一行
         <>
-          <span className="rounded-[var(--radius-sm)] bg-[var(--color-card-2)] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--color-ink-2)]">
+          <span className="rounded-[var(--radius-sm)] bg-[var(--color-card-2)] px-2 py-0.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.07em] text-[var(--color-ink-2)]">
             {badgeText(event)}
           </span>
           <span className="text-[13px] font-semibold text-[var(--color-ink)]">
             {event.title}
           </span>
           <span className="tnum font-mono text-[11px] text-[var(--color-ink-3)]">
-            {event.distanceKm}km · {formatDateDots(event.date)}
+            {event.distanceKm}km · {formatDate(event.date)}
           </span>
         </>
       ) : (
@@ -298,7 +292,7 @@ const TimelineCard = ({ event, align = 'left' }: Props) => {
             className={`flex flex-wrap items-center gap-2${isRight ? ' lg:justify-end' : ''}`}
           >
             <span
-              className="rounded-[var(--radius-sm)] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.07em]"
+              className="rounded-[var(--radius-sm)] px-2 py-0.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.07em]"
               style={
                 event.kind === 'goal'
                   ? {
@@ -307,8 +301,8 @@ const TimelineCard = ({ event, align = 'left' }: Props) => {
                     }
                   : {
                       background:
-                        'color-mix(in srgb, var(--tone) 16%, transparent)',
-                      color: 'var(--tone)',
+                        'color-mix(in srgb, var(--tone) 10%, var(--color-card))',
+                      color: 'var(--tone-ink)',
                     }
               }
             >
@@ -316,7 +310,7 @@ const TimelineCard = ({ event, align = 'left' }: Props) => {
             </span>
             {event.kind !== 'goal' && (
               <span className="tnum font-mono text-[11px] text-[var(--color-ink-3)]">
-                {formatDateDots(event.date)}
+                {formatDate(event.date)}
               </span>
             )}
           </div>
@@ -373,7 +367,7 @@ const TimelineCard = ({ event, align = 'left' }: Props) => {
                 isRight={isRight}
               />
               {event.note && (
-                <p className="mt-1.5 font-mono text-[10px] text-[var(--color-ink-3)]">
+                <p className="mt-1.5 font-mono text-[10.5px] text-[var(--color-ink-3)]">
                   {event.note}
                 </p>
               )}
@@ -401,7 +395,7 @@ const TimelineCard = ({ event, align = 'left' }: Props) => {
           )}
 
           {event.kind !== 'peak' && event.note && (
-            <p className="mt-1.5 font-mono text-[10px] text-[var(--color-ink-3)]">
+            <p className="mt-1.5 font-mono text-[10.5px] text-[var(--color-ink-3)]">
               {event.note}
             </p>
           )}

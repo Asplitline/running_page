@@ -2,7 +2,9 @@
 
 export const HEAT_GAP = 3; // 格子间距 px
 export const HEAT_AXIS_W = 18; // 星期轴宽 + 与网格的间距
-export const HEAT_CELL_STEPS = [11, 10, 9, 8] as const; // 候选格子边长,由大到小
+export const HEAT_CELL_MAX = 32; // 超宽屏上再大就喧宾夺主了
+export const HEAT_CELL_READABLE = 11; // 小于它就先折行
+export const HEAT_CELL_MIN = 8;
 export const HEAT_SEGMENTS = [1, 2, 3] as const; // 候选分段数(按月均分)
 
 export interface HeatLayout {
@@ -32,42 +34,46 @@ export const segmentCols = (
   firstWeekday: number
 ): number => Math.ceil((to - from + ((from + firstWeekday) % 7)) / 7);
 
+// 分成 n 段时，最宽的一段有多少列
+const maxColsOf = (
+  segments: number,
+  year: number,
+  firstWeekday: number
+): number => {
+  const bounds = segmentBounds(year, segments);
+  return Math.max(
+    ...bounds
+      .slice(0, -1)
+      .map((from, i) => segmentCols(from, bounds[i + 1], firstWeekday))
+  );
+};
+
 // 某个布局实际需要多宽(取最宽的那一段)
 export const heatLayoutWidth = (
   layout: HeatLayout,
   year: number,
   firstWeekday: number
-): number => {
-  const bounds = segmentBounds(year, layout.segments);
-  let maxCols = 0;
-  for (let i = 0; i < bounds.length - 1; i++) {
-    maxCols = Math.max(
-      maxCols,
-      segmentCols(bounds[i], bounds[i + 1], firstWeekday)
-    );
-  }
-  return maxCols * (layout.cell + HEAT_GAP) + HEAT_AXIS_W;
-};
+): number =>
+  maxColsOf(layout.segments, year, firstWeekday) * (layout.cell + HEAT_GAP) +
+  HEAT_AXIS_W;
 
-// 选布局:格子尺寸是可读性底线,分段只是换个排法 —— 所以先折行、后缩格。
-// 外层循环是格子尺寸、内层是分段数,于是「11px 折 3 段」会优先于「10px 单行」。
+// 选布局:能单行就单行,格子放大到铺满宽度;单行格子会小于可读下限时才折行。
 export const pickHeatLayout = (
   available: number,
   year: number,
   firstWeekday: number
 ): HeatLayout => {
-  for (const cell of HEAT_CELL_STEPS) {
-    for (const segments of HEAT_SEGMENTS) {
-      const layout = { segments, cell };
-      if (heatLayoutWidth(layout, year, firstWeekday) <= available) {
-        return layout;
-      }
-    }
-  }
-  // 兜底:最多分段 + 最小格子。极窄容器(<270px)下仍会略微超出,
-  // 但这已窄于任何真实设备的可用宽度,再降只会让格子小到不可读。
-  return {
-    segments: HEAT_SEGMENTS[HEAT_SEGMENTS.length - 1],
-    cell: HEAT_CELL_STEPS[HEAT_CELL_STEPS.length - 1],
+  const cellFor = (segments: number): number => {
+    const cols = maxColsOf(segments, year, firstWeekday);
+    return Math.min(
+      Math.floor((available - HEAT_AXIS_W) / cols) - HEAT_GAP,
+      HEAT_CELL_MAX
+    );
   };
+  const segments =
+    HEAT_SEGMENTS.find((n) => cellFor(n) >= HEAT_CELL_READABLE) ??
+    HEAT_SEGMENTS[HEAT_SEGMENTS.length - 1];
+  // 极窄容器(<270px)下仍会略微超出,但这已窄于任何真实设备的可用宽度,
+  // 再降只会让格子小到不可读。
+  return { segments, cell: Math.max(cellFor(segments), HEAT_CELL_MIN) };
 };

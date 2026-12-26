@@ -1,6 +1,6 @@
 import type { Activity } from '@/data/types';
 import { PB_DISTANCES, durationToSeconds } from './analytics';
-import { weeklyVolume } from './stats';
+import { averageWeekKm, weeklyVolume } from './stats';
 import { toKm } from './format';
 
 // 「还差多少」数据层 (纯函数)。首页成就区讲未来，分析页时间轴讲过去 ——
@@ -70,9 +70,7 @@ export const nextDistanceGoal = (
   // 近 8 周周均 → 预估还需几周。周均为 0 (长期停跑) 时不给预估，
   // 否则会算出 Infinity 并渲染成 "还需 Infinity 周"。
   const weeks = weeklyVolume(activities, 8);
-  const weeklyKm = weeks.length
-    ? Math.round((weeks.reduce((s, w) => s + w.km, 0) / weeks.length) * 10) / 10
-    : null;
+  const weeklyKm = weeks.length ? averageWeekKm(weeks) : null;
   const weeksToGo =
     weeklyKm && weeklyKm > 0
       ? Math.max(1, Math.round(remainKm / weeklyKm))
@@ -126,7 +124,7 @@ export const nextPbGoals = (activities: Activity[]): PbGoal[] => {
 
     out.push({
       key: dist.key,
-      label: dist.label,
+      label: dist.soloLabel,
       currentSeconds,
       targetSeconds,
       gapSeconds: Math.round(currentSeconds - targetSeconds),

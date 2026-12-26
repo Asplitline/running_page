@@ -273,7 +273,7 @@ describe('yearlyLog', () => {
 });
 
 describe('lifetimeLog', () => {
-  it('累计里程/次数/历年趋势/峰值年份', () => {
+  it('累计里程/次数', () => {
     const acts = [
       mk({ distance: 5000, start_date_local: '2024-01-01 08:00:00' }),
       mk({ distance: 8000, start_date_local: '2025-01-01 08:00:00' }),
@@ -281,34 +281,11 @@ describe('lifetimeLog', () => {
     const result = lifetimeLog(acts);
     expect(result.distanceKm).toBe(13);
     expect(result.count).toBe(2);
-    expect(result.yearlyTrend).toEqual([
-      { year: 2024, km: 5 },
-      { year: 2025, km: 8 },
-    ]);
-    expect(result.peakYear).toEqual({ year: 2025, km: 8 });
   });
-  it('里程碑文案：未突破 2000km 时显示"继续冲刺"', () => {
-    const acts = [mk({ distance: 600000 })]; // 600km
-    expect(lifetimeLog(acts).milestoneText).toBe('累计 600 km，继续冲刺');
-  });
-  it('里程碑文案：突破 2000km 后显示"已突破里程碑"', () => {
-    const acts = [mk({ distance: 2500000 })]; // 2500km
-    expect(lifetimeLog(acts).milestoneText).toBe('已突破 2000 km 里程碑');
-  });
-  it('峰值年份文案：有历年数据时点名峰值年', () => {
-    const acts = [
-      mk({ distance: 5000, start_date_local: '2024-01-01 08:00:00' }),
-    ];
-    expect(lifetimeLog(acts).peakYearText).toBe('2024 是你的跑量峰值年');
-  });
-  it('峰值年份文案：无数据时显示默认文案', () => {
-    expect(lifetimeLog([]).peakYearText).toBe('继续积累你的年度峰值');
-  });
-  it('空数组 → 全 0，peakYear 为 null', () => {
+  it('空数组 → 全 0', () => {
     const result = lifetimeLog([]);
     expect(result.distanceKm).toBe(0);
     expect(result.count).toBe(0);
-    expect(result.peakYear).toBeNull();
   });
 });
 
@@ -598,5 +575,48 @@ describe('yearlyLog 周脉冲与年度补充维度', () => {
       mk({ run_id: 3, elevation_gain: 80, start_date_local: '2024-05-03 08:00:00' }),
     ]);
     expect(y.elevationGainM).toBe(200);
+  });
+});
+
+describe('还没到的日子从哪天算起', () => {
+  const on = (date: string, type = 'Run') =>
+    mk({ type, distance: 5000, start_date_local: `${date} 08:00:00` });
+
+  it('最新月到最近一次活动那天为止，之前的月是整月', () => {
+    const [nov, dec] = monthlyLog([on('2026-11-08'), on('2026-12-23')], 2);
+    expect(nov.throughDay).toBe(30);
+    expect(dec.throughDay).toBe(23);
+  });
+
+  it('之后只骑了车，日子也算过去了', () => {
+    const [dec] = monthlyLog(
+      [on('2026-12-23'), on('2026-12-30', 'cycling')],
+      1
+    );
+    expect(dec.throughDay).toBe(30);
+  });
+
+  it('最新年到当周为止，往年是整年', () => {
+    const logs = yearlyLog([on('2025-12-31'), on('2026-01-14')]);
+    const y2025 = logs.find((y) => y.year === 2025)!;
+    const y2026 = logs.find((y) => y.year === 2026)!;
+    expect(y2025.throughWeek).toBe(y2025.weekPulse.length);
+    expect(y2026.throughWeek).toBe(3); // 1 月 14 日在第 3 个自然周
+  });
+});
+
+describe('PB 的成绩距离', () => {
+  it('分段成绩按分段距离算配速，不按整次跑步的距离', () => {
+    const long = mk({
+      distance: 42700,
+      split_paces: Array.from({ length: 42 }, (_, i) => ({
+        km: i + 1,
+        pace_seconds: 300,
+      })),
+    });
+    const five = trainingLogPersonalRecords([long]).find(
+      (pb) => pb.key === '5k'
+    )!;
+    expect(five.seconds / (five.meters / 1000)).toBe(300);
   });
 });

@@ -29,10 +29,7 @@ export const PaceHrScatter = ({ points }: Props) => {
     return <ChartEmpty text="数据不足，至少需要两次带心率的跑步" />;
   }
 
-  const renderTooltip = ({
-    active,
-    payload,
-  }: ChartTooltipProps) => {
+  const renderTooltip = ({ active, payload }: ChartTooltipProps) => {
     if (!active || !payload?.length) return null;
     const p = payload[0].payload as PaceHrPoint;
     return (
@@ -44,7 +41,7 @@ export const PaceHrScatter = ({ points }: Props) => {
 
   return (
     <ResponsiveContainer width="100%" height={220}>
-      <ScatterChart margin={{ top: 12, right: 12, bottom: 0, left: -20 }}>
+      <ScatterChart margin={{ top: 12, right: 12, bottom: 0, left: 0 }}>
         <CartesianGrid stroke={c.line} strokeDasharray="2 4" />
         <XAxis
           type="number"

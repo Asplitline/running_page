@@ -4,6 +4,7 @@ import {
   aerobicEfficiency,
   efficiencyByMonth,
   paceHrScatter,
+  paceSeconds,
 } from './analytics';
 import type { Activity } from '@/data/types';
 
@@ -94,10 +95,61 @@ describe('personalRecords', () => {
   });
 });
 
+describe('paceSeconds', () => {
+  it('用时 ÷ 距离优先于手表的 average_speed', () => {
+    // 10km / 50 分 = 300 秒每公里，average_speed 说的是 400
+    expect(
+      paceSeconds(
+        mk({ distance: 10000, moving_time: '0:50:00', average_speed: 2.5 })
+      )
+    ).toBe(300);
+  });
+  it('用时没记全、比最快一公里还快得多时，退回 average_speed', () => {
+    // 真实数据 2025-04-18
+    const broken = mk({
+      distance: 5800,
+      moving_time: '0:11:44',
+      average_speed: 3.04,
+      split_paces: [
+        { km: 1, pace_seconds: 313 },
+        { km: 2, pace_seconds: 314 },
+      ],
+    });
+    expect(paceSeconds(broken)).toBe(329);
+  });
+  it('间歇跑的平均略快于最快一公里是正常的，仍用用时 ÷ 距离', () => {
+    // 真实数据 2025-05-24，分段含组间休息
+    const intervals = mk({
+      distance: 7110,
+      moving_time: '0:31:34',
+      average_speed: 3.69,
+      split_paces: [{ km: 1, pace_seconds: 293 }],
+    });
+    expect(paceSeconds(intervals)).toBe(266);
+  });
+  it('时长缺失时回退 average_speed', () => {
+    expect(paceSeconds(mk({ moving_time: '', average_speed: 2.5 }))).toBe(400);
+  });
+  it('两者都缺返回 null', () => {
+    expect(paceSeconds(mk({ moving_time: '', average_speed: 0 }))).toBeNull();
+  });
+});
+
 describe('aerobicEfficiency', () => {
+  it('保留小数，相近的两次能分出高低', () => {
+    const slow = aerobicEfficiency(
+      mk({ moving_time: '0:30:45', average_heartrate: 150 })
+    )!;
+    const fast = aerobicEfficiency(
+      mk({ moving_time: '0:30:20', average_heartrate: 150 })
+    )!;
+    expect(fast).toBeGreaterThan(slow);
+  });
   it('speed/hr × 100', () => {
     expect(
-      aerobicEfficiency(mk({ average_speed: 3.0, average_heartrate: 150 }))
+      aerobicEfficiency(
+        mk({ distance: 5000, moving_time: '0:33:20', average_heartrate: 125 })
+      )
     ).toBe(2);
   });
   it('无心率 → null', () => {
@@ -134,8 +186,8 @@ describe('efficiencyByMonth', () => {
   // 骑行同心率下速度天然更高，混入会把当月效率顶出假尖峰
   it('排除非 Run 类型', () => {
     const pts = efficiencyByMonth([
-      mk({ average_speed: 3.0, average_heartrate: 150 }),
-      mk({ type: 'cycling', average_speed: 6.0, average_heartrate: 150 }),
+      mk({ distance: 5000, moving_time: '0:33:20', average_heartrate: 125 }),
+      mk({ type: 'cycling', distance: 10000, moving_time: '0:33:20' }),
     ]);
     expect(pts).toHaveLength(1);
     expect(pts[0].value).toBe(2);
@@ -145,17 +197,19 @@ describe('efficiencyByMonth', () => {
 });
 
 describe('paceHrScatter', () => {
-  it('speed(m/s) → 配速 (秒/km) + 心率', () => {
+  it('配速 (秒/km) 取用时 ÷ 距离', () => {
     const pts = paceHrScatter([
       mk({ run_id: 7, average_speed: 3.0, average_heartrate: 150 }),
     ]);
     expect(pts).toEqual([
-      { runId: 7, paceSecPerKm: 333, hr: 150, distanceKm: 5 },
+      { runId: 7, paceSecPerKm: 300, hr: 150, distanceKm: 5 },
     ]);
   });
-  it('跳过无心率或无速度', () => {
+  it('跳过无心率或算不出配速', () => {
     expect(paceHrScatter([mk({ average_heartrate: null })])).toEqual([]);
-    expect(paceHrScatter([mk({ average_speed: 0 })])).toEqual([]);
+    expect(paceHrScatter([mk({ moving_time: '', average_speed: 0 })])).toEqual(
+      []
+    );
   });
   it('排除非 Run 类型', () => {
     expect(paceHrScatter([mk({ type: 'cycling' })])).toEqual([]);

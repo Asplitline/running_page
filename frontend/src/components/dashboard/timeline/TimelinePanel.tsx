@@ -21,7 +21,7 @@ interface Props {
 const TIER_LEGEND: { tier: keyof typeof TIER_COLOR_VAR; label: string }[] = [
   { tier: 'minor', label: '微幅 <2%' },
   { tier: 'notable', label: '显著 2–5%' },
-  { tier: 'first', label: '首次达成' },
+  { tier: 'first', label: '首次 / 累计达成' },
   { tier: 'major', label: '重大 >5%' },
   { tier: 'neutral', label: '训练 / 未达成' },
 ];
@@ -35,7 +35,7 @@ const Legend = () => (
           className="h-2.5 w-2.5 rounded-full"
           style={{ background: tierTone(l.tier) }}
         />
-        <span className="font-mono text-[10px] text-[var(--color-ink-3)]">
+        <span className="font-mono text-[10.5px] text-[var(--color-ink-3)]">
           {l.label}
         </span>
       </span>
@@ -69,7 +69,7 @@ const weightOf = (kind: string, tier: string): Weight =>
       : 'mid';
 
 // 线上的弱刻度 (年份 / 「尚未达成」分界)。
-// 宽屏落在居中线上,窄屏落在左侧线上。
+// 宽屏文字盖在居中线上,不再画圆点;窄屏圆点在左侧线上,文字在右。
 const AxisTick = ({
   label,
   dashed = false,
@@ -80,13 +80,13 @@ const AxisTick = ({
   <div className="relative flex items-center py-1 lg:justify-center">
     <span
       aria-hidden
-      className={`absolute left-[3px] h-[6px] w-[6px] rounded-full lg:left-1/2 lg:-translate-x-1/2 ${
+      className={`absolute left-[3px] h-[6px] w-[6px] rounded-full lg:hidden ${
         dashed
           ? 'border border-dashed border-[var(--color-ink-3)] bg-[var(--color-card)]'
           : 'bg-[var(--color-line)]'
       }`}
     />
-    <span className="pl-7 font-mono text-[10px] tracking-[0.12em] text-[var(--color-ink-3)] lg:pl-0 lg:pr-0">
+    <span className="relative z-10 pl-7 font-mono text-[10.5px] tracking-[0.12em] text-[var(--color-ink-3)] lg:pl-0 lg:pr-0">
       <span className="bg-[var(--color-paper)] px-2 lg:px-3">{label}</span>
     </span>
   </div>
@@ -111,9 +111,12 @@ const TimelinePanel = ({ activities }: Props) => {
   return (
     <section className="mx-auto mt-4 max-w-[1040px]">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-        <p className="eyebrow">高光时刻 · 颜色 = 突破幅度</p>
+        <h2 className="eyebrow">高光时刻 · 颜色 = 突破幅度</h2>
         <Legend />
       </div>
+      <p className="mt-2 font-mono text-[11px] text-[var(--color-ink-3)]">
+        成绩按单独跑一次算，不含长跑中的分段。
+      </p>
 
       {/* 贯穿线:窄屏 left-[6px] 贴左,宽屏移到 left-1/2 居中 */}
       <div className="relative mt-5">

@@ -1,5 +1,5 @@
 import type { Activity } from '@/data/types';
-import { durationToSeconds } from './analytics';
+import { paceSeconds } from './analytics';
 import { splitRunName } from './recentRuns';
 
 // 首页"最近跑步"区块的取数与判读 (纯函数)。
@@ -24,15 +24,6 @@ export const splitSeconds = (a: Activity): number[] =>
   (a.split_paces ?? [])
     .map((s) => s.pace_seconds)
     .filter((n): n is number => typeof n === 'number' && n > 0);
-
-// 配速 (秒/km)。优先用 moving_time/distance,它比 average_speed 少一次浮点往返;
-// 时长缺失时回退 average_speed。
-export const paceSeconds = (a: Activity): number | null => {
-  const sec = durationToSeconds(a.moving_time);
-  if (sec > 0 && a.distance > 0) return Math.round(sec / (a.distance / 1000));
-  if (a.average_speed) return Math.round(1000 / a.average_speed);
-  return null;
-};
 
 // 加权配速：总时长 ÷ 总距离。
 // 各次配速直接算术平均会让 1km 快跑与 20km 慢跑等权，得出与体感不符的数字。
@@ -71,7 +62,7 @@ export interface PeerComparison {
 // 90 天约覆盖一个训练周期，既能凑够样本，又不至于跨越体能水平的变化。
 export const PEER_WINDOW_DAYS = 90;
 
-const dayDiff = (fromLocal: string, toLocal: string): number =>
+export const dayDiff = (fromLocal: string, toLocal: string): number =>
   Math.round(
     (new Date(`${toLocal.slice(0, 10)}T00:00:00`).getTime() -
       new Date(`${fromLocal.slice(0, 10)}T00:00:00`).getTime()) /

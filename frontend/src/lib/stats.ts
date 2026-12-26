@@ -12,7 +12,7 @@ const yearOf = (a: Activity): number => Number(a.start_date_local.slice(0, 4));
 const dayOf = (a: Activity): string => a.start_date_local.slice(0, 10); // YYYY-MM-DD
 
 // 数据锚点日，代替"今天"。取全部活动而非仅 Run：最近只骑了车时，日子也确实过去了。
-const anchorDay = (activities: Activity[]): string =>
+export const anchorDay = (activities: Activity[]): string =>
   activities.reduce((max, a) => (dayOf(a) > max ? dayOf(a) : max), '');
 
 // 闭区间 [from, to] 内的跑步。日期按字符串比较，所以 to 可以是不存在的日子
@@ -274,13 +274,14 @@ export const latestMonthKm = (activities: Activity[]): MonthKm => {
   };
 };
 
-// 近 8 周跑量趋势 (首页近期状态区用)。以数据里最新一条记录所在日为锚点向前分桶，
-// 不依赖 Date.now()，保证可复现。周边界 = 锚点日往前每 7 天一段 (非自然周)。
+// 近 8 周跑量趋势 (首页近期状态区用)。以 anchorDay 为锚点向前分桶。
+// 最近只骑了车时，最后一周就是 0。周边界 = 锚点日往前每 7 天一段 (非自然周)。
 export interface WeekKm {
   weekStart: string; // YYYY-MM-DD，该周段起始日
   km: number;
 }
 
+// 解析出来是 UTC 零点，加减天数也要用 UTC 方法，否则跨夏令时会差一天
 const toDateOnly = (localDate: string): Date =>
   new Date(localDate.slice(0, 10));
 
@@ -288,18 +289,14 @@ export const weeklyVolume = (activities: Activity[], weeks = 8): WeekKm[] => {
   const runs = activities.filter(isRun);
   if (runs.length === 0) return [];
 
-  const anchor = runs.reduce((m, a) => {
-    const d = a.start_date_local.slice(0, 10);
-    return d > m ? d : m;
-  }, '');
-  const anchorDate = toDateOnly(anchor);
+  const anchorDate = toDateOnly(anchorDay(activities));
 
   const buckets: WeekKm[] = [];
   for (let i = weeks - 1; i >= 0; i--) {
     const start = new Date(anchorDate);
-    start.setDate(start.getDate() - i * 7 - 6);
+    start.setUTCDate(start.getUTCDate() - i * 7 - 6);
     const end = new Date(anchorDate);
-    end.setDate(end.getDate() - i * 7);
+    end.setUTCDate(end.getUTCDate() - i * 7);
     const meters = runs
       .filter((a) => {
         const d = toDateOnly(a.start_date_local);
@@ -314,11 +311,11 @@ export const weeklyVolume = (activities: Activity[], weeks = 8): WeekKm[] => {
   return buckets;
 };
 
-// 本周跑量 (近 8 周趋势的最后一段，即锚点日所在的 7 天窗口)。
-export const thisWeekKm = (activities: Activity[]): number => {
-  const weeks = weeklyVolume(activities, 1);
-  return weeks.length ? weeks[0].km : 0;
-};
+// 周均跑量，停跑的周按 0 计入
+export const averageWeekKm = (weeks: WeekKm[]): number =>
+  weeks.length
+    ? Math.round((weeks.reduce((s, w) => s + w.km, 0) / weeks.length) * 10) / 10
+    : 0;
 
 // 急慢性负荷比 (ACWR) = 急性负荷(近1周) / 慢性负荷(近4周周均)。
 // >1.5 通常视为受伤风险升高，<0.8 视为负荷不足，理想区间 0.8~1.3。

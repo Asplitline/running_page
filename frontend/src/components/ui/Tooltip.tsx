@@ -6,10 +6,18 @@ import type { ReactNode } from 'react';
 interface TooltipProps {
   content: ReactNode;
   children: ReactNode;
+  // 触发区比要指向的内容大时，由外层控制开关，children 只负责定位
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
-export const Tooltip = ({ content, children }: TooltipProps) => (
-  <RadixTooltip.Root>
+export const Tooltip = ({
+  content,
+  children,
+  open,
+  onOpenChange,
+}: TooltipProps) => (
+  <RadixTooltip.Root open={open} onOpenChange={onOpenChange}>
     <RadixTooltip.Trigger asChild>{children}</RadixTooltip.Trigger>
     <RadixTooltip.Portal>
       <RadixTooltip.Content

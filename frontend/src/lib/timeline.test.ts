@@ -1,10 +1,4 @@
-import {
-  timelineEvents,
-  tierByGainPct,
-  tierByMilestone,
-  isRace,
-  goalEvents,
-} from './timeline';
+import { timelineEvents, tierByGainPct, isRace, goalEvents } from './timeline';
 import type { Activity } from '@/data/types';
 
 // 最小活动工厂 (对齐 achievements.test.ts / analytics.test.ts 风格)
@@ -44,15 +38,6 @@ describe('tierByGainPct', () => {
   it('提升 <2% 为微幅刷新', () => {
     expect(tierByGainPct(1.2)).toBe('minor');
     expect(tierByGainPct(0.1)).toBe('minor');
-  });
-});
-
-describe('tierByMilestone', () => {
-  it('按里程量级递进上色', () => {
-    expect(tierByMilestone(100)).toBe('minor');
-    expect(tierByMilestone(500)).toBe('notable');
-    expect(tierByMilestone(1000)).toBe('first');
-    expect(tierByMilestone(2000)).toBe('major');
   });
 });
 
@@ -160,6 +145,7 @@ describe('timelineEvents', () => {
     expect(ms).toHaveLength(1); // 120km 只跨过 100
     expect(ms[0].km).toBe(100);
     expect(ms[0].date).toBe('2024-03-01'); // 第三次才跨过
+    expect(ms[0].tier).toBe('first'); // 颜色只表示突破幅度，里程碑没有幅度
   });
 
   it('同日比赛 + PB 合并为一条，档位取 PB 提升幅度', () => {
@@ -285,7 +271,7 @@ describe('goalEvents', () => {
     expect(goal).toBeDefined();
     expect(goal!.seconds).toBe(3000); // 50 分
     expect(goal!.remainSeconds).toBe(120);
-    expect(goal!.title).toBe('10K 破 50 分');
+    expect(goal!.title).toBe('单独跑 10K 破 50 分');
   });
 
   it('无 10K 记录时不产生 10K 目标', () => {
