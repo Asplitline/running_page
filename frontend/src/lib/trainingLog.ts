@@ -228,13 +228,82 @@ export interface YearLog extends PeriodMetrics {
   year: number;
   monthlyChartValues: { month: number; km: number }[]; // month=1~12
   personalRecords: TrainingLogPersonalRecord[]; // 该年内各距离档最好成绩
+
+  // ---- 补充维度 (卡片扩展信息用) ----
+  elevationGainM: number; // 全年累计爬升(米);无爬升数据的活动按 0 计
+  activeWeeks: number; // 有跑步记录的自然周数(ISO 周)
+  longestStreakDays: number; // 全年最长连跑天数
+  peakMonth: { month: number; km: number } | null; // 里程最高的月份
+  weekPulse: number[]; // 全年 53 个 ISO 周的周里程(下标 0=第1周),无跑动为 0
+
+  // ---- 同比 (与前一个有数据的年份对比;最早一年为 null) ----
+  prev: YearComparison | null;
 }
+
+// 同比：正数表示"比去年多/长"，配速与 PB 用秒差(负数=更快)。
+export interface YearComparison {
+  year: number; // 被比较的上一年
+  distanceKmDelta: number;
+  distanceRatio: number | null; // 里程变化比例(0.12 = +12%);上年为 0 则 null
+  avgPaceSecDelta: number; // 配速秒差,负数代表今年更快
+  prBySecondsDelta: Map<string, number>; // PB key -> 秒差(负数=今年更快)
+}
+
+// 全年最长连跑天数:按去重后的日期序列找连续自然日。
+const longestDailyStreak = (dates: Set<string>): number => {
+  const sorted = [...dates].sort();
+  let longest = 0;
+  let cur = 0;
+  let prevTs: number | null = null;
+  for (const d of sorted) {
+    const ts = new Date(`${d}T00:00:00`).getTime();
+    cur = prevTs !== null && ts - prevTs === 86_400_000 ? cur + 1 : 1;
+    longest = Math.max(longest, cur);
+    prevTs = ts;
+  }
+  return longest;
+};
+
+// ISO 周序号:用于统计"全年有多少周在跑"。
+const isoWeekKey = (dateStr: string): string => {
+  const d = new Date(`${dateStr}T00:00:00`);
+  const target = new Date(d.getTime());
+  // ISO: 周四决定归属年
+  target.setDate(target.getDate() + 3 - ((d.getDay() + 6) % 7));
+  const firstThursday = new Date(target.getFullYear(), 0, 4);
+  firstThursday.setDate(
+    firstThursday.getDate() + 3 - ((firstThursday.getDay() + 6) % 7)
+  );
+  const week =
+    1 +
+    Math.round((target.getTime() - firstThursday.getTime()) / (7 * 86_400_000));
+  return `${target.getFullYear()}-W${week}`;
+};
+
+const compareYears = (cur: YearLog, prev: YearLog): YearComparison => {
+  const prevPr = new Map(prev.personalRecords.map((p) => [p.key, p.seconds]));
+  const prBySecondsDelta = new Map<string, number>();
+  for (const pb of cur.personalRecords) {
+    const before = prevPr.get(pb.key);
+    if (before !== undefined) prBySecondsDelta.set(pb.key, pb.seconds - before);
+  }
+  return {
+    year: prev.year,
+    distanceKmDelta: Math.round((cur.distanceKm - prev.distanceKm) * 10) / 10,
+    distanceRatio:
+      prev.distanceKm > 0
+        ? (cur.distanceKm - prev.distanceKm) / prev.distanceKm
+        : null,
+    avgPaceSecDelta: cur.avgPaceSec - prev.avgPaceSec,
+    prBySecondsDelta,
+  };
+};
 
 export const yearlyLog = (activities: Activity[]): YearLog[] => {
   const runs = activities.filter(isRun);
   const years = [...new Set(runs.map(yearOf))].sort((a, b) => a - b);
 
-  return years.map((year) => {
+  const base: YearLog[] = years.map((year) => {
     const yearRuns = runs.filter((a) => yearOf(a) === year);
     const monthlyMap = new Map<number, number>();
     for (let m = 1; m <= 12; m++) monthlyMap.set(m, 0);
@@ -242,16 +311,49 @@ export const yearlyLog = (activities: Activity[]): YearLog[] => {
       const month = Number(a.start_date_local.slice(5, 7));
       monthlyMap.set(month, (monthlyMap.get(month) ?? 0) + a.distance / 1000);
     }
+
+    let elevation = 0;
+    const dayKeys = new Set<string>();
+    const weekKeys = new Set<string>();
+    for (const a of yearRuns) {
+      elevation += a.elevation_gain ?? 0;
+      const day = a.start_date_local.slice(0, 10);
+      dayKeys.add(day);
+      weekKeys.add(isoWeekKey(day));
+    }
+
+    const monthlyChartValues = [...monthlyMap.entries()].map(
+      ([month, km]) => ({ month, km: Math.round(km * 10) / 10 })
+    );
+    const peakMonth = monthlyChartValues.reduce<{
+      month: number;
+      km: number;
+    } | null>((best, m) => (m.km > 0 && (!best || m.km > best.km) ? m : best), null);
+
+    // 周脉冲:按 ISO 周号累计里程。年内周号 1~53,补齐成定长数组便于渲染。
+    const weekPulse = new Array(53).fill(0) as number[];
+    for (const a of yearRuns) {
+      const key = isoWeekKey(a.start_date_local.slice(0, 10));
+      const wk = Number(key.split('-W')[1]);
+      if (wk >= 1 && wk <= 53) weekPulse[wk - 1] += a.distance / 1000;
+    }
+
     return {
       year,
       ...computePeriodMetrics(yearRuns),
-      monthlyChartValues: [...monthlyMap.entries()].map(([month, km]) => ({
-        month,
-        km: Math.round(km * 10) / 10,
-      })),
+      monthlyChartValues,
+      weekPulse: weekPulse.map((v) => Math.round(v * 10) / 10),
       personalRecords: trainingLogPersonalRecords(yearRuns),
+      elevationGainM: Math.round(elevation),
+      activeWeeks: weekKeys.size,
+      longestStreakDays: longestDailyStreak(dayKeys),
+      peakMonth,
+      prev: null,
     };
   });
+
+  // 同比挂载:与紧邻的前一个有数据的年份比
+  return base.map((y, i) => (i === 0 ? y : { ...y, prev: compareYears(y, base[i - 1]) }));
 };
 
 // ---- 总(Lifetime)视图 ----

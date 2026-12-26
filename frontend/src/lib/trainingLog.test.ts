@@ -374,3 +374,59 @@ describe('trainingLogPersonalRecords', () => {
     expect(result).toEqual([]);
   });
 });
+
+describe('yearlyLog 周脉冲与年度补充维度', () => {
+  it('weekPulse 定长 53,按 ISO 周累计里程', () => {
+    // 2024-01-03 是 ISO 第 1 周(周三),2024-01-10 是第 2 周
+    const [y] = yearlyLog([
+      mk({ run_id: 1, distance: 5000, start_date_local: '2024-01-03 08:00:00' }),
+      mk({ run_id: 2, distance: 3000, start_date_local: '2024-01-04 08:00:00' }),
+      mk({ run_id: 3, distance: 7000, start_date_local: '2024-01-10 08:00:00' }),
+    ]);
+    expect(y.weekPulse).toHaveLength(53);
+    expect(y.weekPulse[0]).toBe(8); // 5km + 3km 同属第 1 周
+    expect(y.weekPulse[1]).toBe(7);
+    expect(y.weekPulse.slice(2).every((v) => v === 0)).toBe(true);
+  });
+
+  it('activeWeeks 只数有跑动的周,同周多次不重复计', () => {
+    const [y] = yearlyLog([
+      mk({ run_id: 1, start_date_local: '2024-01-03 08:00:00' }),
+      mk({ run_id: 2, start_date_local: '2024-01-04 08:00:00' }),
+      mk({ run_id: 3, start_date_local: '2024-01-10 08:00:00' }),
+    ]);
+    expect(y.activeWeeks).toBe(2);
+  });
+
+  it('longestStreakDays 取连续自然日的最长段', () => {
+    const [y] = yearlyLog([
+      mk({ run_id: 1, start_date_local: '2024-03-01 08:00:00' }),
+      mk({ run_id: 2, start_date_local: '2024-03-02 08:00:00' }),
+      mk({ run_id: 3, start_date_local: '2024-03-03 08:00:00' }),
+      mk({ run_id: 4, start_date_local: '2024-03-10 08:00:00' }), // 断档后重新开始
+    ]);
+    expect(y.longestStreakDays).toBe(3);
+  });
+
+  it('prev 同比:里程差、配速秒差(负=更快)', () => {
+    const years = yearlyLog([
+      mk({ run_id: 1, distance: 10000, moving_time: '1:00:00', start_date_local: '2024-05-01 08:00:00' }),
+      mk({ run_id: 2, distance: 20000, moving_time: '1:40:00', start_date_local: '2025-05-01 08:00:00' }),
+    ]);
+    const y2025 = years.find((y) => y.year === 2025)!;
+    expect(years.find((y) => y.year === 2024)!.prev).toBeNull();
+    expect(y2025.prev?.year).toBe(2024);
+    expect(y2025.prev?.distanceKmDelta).toBe(10);
+    // 2024 = 6:00/km(360s), 2025 = 5:00/km(300s) → 快 60s
+    expect(y2025.prev?.avgPaceSecDelta).toBe(-60);
+  });
+
+  it('elevationGainM 累加,缺失爬升按 0 计', () => {
+    const [y] = yearlyLog([
+      mk({ run_id: 1, elevation_gain: 120, start_date_local: '2024-05-01 08:00:00' }),
+      mk({ run_id: 2, elevation_gain: null, start_date_local: '2024-05-02 08:00:00' }),
+      mk({ run_id: 3, elevation_gain: 80, start_date_local: '2024-05-03 08:00:00' }),
+    ]);
+    expect(y.elevationGainM).toBe(200);
+  });
+});
