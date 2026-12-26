@@ -5,7 +5,7 @@ import {
   activeDays,
   weeklyVolume,
   thisWeekKm,
-  tracksWithPolylineCount,
+  tracksWithGpsCount,
 } from '@/lib/stats';
 import { formatKm } from '@/lib/format';
 import { TooltipProvider } from '@/components/ui/Tooltip';
@@ -81,7 +81,7 @@ const Home = () => {
         <HeroBanner
           activities={activities}
           year={year}
-          tracks={tracksWithPolylineCount(activities)}
+          tracks={tracksWithGpsCount(activities)}
           metric={latestDailyMetric}
         />
 

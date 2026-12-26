@@ -55,7 +55,9 @@ uv run python -m backend.sync_garmin.sync '<token>' --is-cn --only-run
 ```
 
 同步流程：下载活动 GPX 到 `GPX_OUT/` → 落库 `backend/data.db` → 写出
-`src/static/activities.json`(前端消费)。
+`frontend/src/static/activities.json`(前端消费)。
+
+`GPX_OUT/` 含精确位置与时间，只留在本地、不入库；公开数据里只记录有无轨迹 (`has_gps`)，不含坐标。
 
 ## 前端
 

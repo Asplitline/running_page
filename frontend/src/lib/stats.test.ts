@@ -3,7 +3,7 @@ import {
   weeklyVolume,
   thisWeekKm,
   acwr,
-  tracksWithPolylineCount,
+  tracksWithGpsCount,
 } from './stats';
 import type { Activity } from '@/data/types';
 
@@ -19,7 +19,7 @@ const mk = (over: Partial<Activity>): Activity =>
     start_date: '2024-03-20 00:00:00',
     start_date_local: '2024-03-20 08:00:00',
     location_country: '',
-    summary_polyline: null,
+    has_gps: false,
     average_heartrate: 150,
     max_heartrate: 165,
     average_speed: 3.3,
@@ -305,17 +305,17 @@ describe('acwr', () => {
   });
 });
 
-describe('tracksWithPolylineCount', () => {
+describe('tracksWithGpsCount', () => {
   it('只计有轨迹的 Run', () => {
     const acts = [
-      mk({ type: 'Run', summary_polyline: 'abc' }),
-      mk({ type: 'Run', summary_polyline: null }),
-      mk({ type: 'Run', summary_polyline: '' }),
-      mk({ type: 'cycling', summary_polyline: 'xyz' }),
+      mk({ type: 'Run', has_gps: true }),
+      mk({ type: 'Run', has_gps: false }),
+      mk({ type: 'Run', has_gps: false }),
+      mk({ type: 'cycling', has_gps: true }),
     ];
-    expect(tracksWithPolylineCount(acts)).toBe(1);
+    expect(tracksWithGpsCount(acts)).toBe(1);
   });
   it('空数组 → 0', () => {
-    expect(tracksWithPolylineCount([])).toBe(0);
+    expect(tracksWithGpsCount([])).toBe(0);
   });
 });

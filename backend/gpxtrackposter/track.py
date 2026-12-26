@@ -20,15 +20,12 @@ from garmin_fit_sdk.util import FIT_EPOCH_S
 from rich import print
 from tcxreader.tcxreader import TCXReader
 
-from backend.polyline_processor import filter_out
-
 from .exceptions import TrackLoadError
-from .utils import get_normalized_sport_type, parse_datetime_to_local
+from .utils import parse_datetime_to_local
 
 start_point = namedtuple("start_point", "lat lon")
 run_map = namedtuple("polyline", "summary_polyline")
 
-IGNORE_BEFORE_SAVING = os.getenv("IGNORE_BEFORE_SAVING", False)
 
 # Garmin stores all latitude and longitude values as 32-bit integer values.
 # This unit is called semicircle.
@@ -138,65 +135,6 @@ class Track:
                 f"Something went wrong when loading FIT. for file {self.file_names[0]}, we just ignore this file and continue"
             )
             print(str(e))
-
-    def load_from_db(self, activity):
-        # use strava as file name
-        self.file_names = [str(activity.run_id)]
-        start_time = datetime.datetime.strptime(
-            activity.start_date_local, "%Y-%m-%d %H:%M:%S"
-        )
-        self.start_time_local = start_time
-        self.end_time = start_time + activity.elapsed_time
-        self.length = float(activity.distance)
-        if IGNORE_BEFORE_SAVING:
-            summary_polyline = filter_out(activity.summary_polyline)
-        else:
-            summary_polyline = activity.summary_polyline
-        polyline_data = polyline.decode(summary_polyline) if summary_polyline else []
-        self.polylines = [[s2.LatLng.from_degrees(p[0], p[1]) for p in polyline_data]]
-        self.run_id = activity.run_id
-        self.type = get_normalized_sport_type(activity.type)
-        self.subtype = activity.subtype if hasattr(activity, "subtype") else None
-        # Load moving_dict from database
-        self.moving_dict = {
-            "distance": self.length,
-            "moving_time": activity.moving_time,
-            "elapsed_time": activity.elapsed_time,
-            "average_speed": activity.average_speed or 0,
-        }
-        self.average_heartrate = (
-            activity.average_heartrate
-            if hasattr(activity, "average_heartrate")
-            else None
-        )
-        self.max_heartrate = (
-            activity.max_heartrate if hasattr(activity, "max_heartrate") else None
-        )
-        self.average_cadence = (
-            activity.average_cadence if hasattr(activity, "average_cadence") else None
-        )
-        self.cadence_trend = (
-            activity.cadence_trend if hasattr(activity, "cadence_trend") else None
-        )
-        self.split_paces = (
-            activity.split_paces if hasattr(activity, "split_paces") else []
-        )
-        self.split_heart_rates = (
-            activity.split_heart_rates if hasattr(activity, "split_heart_rates") else []
-        )
-        for field in (
-            "calories",
-            "elevation_loss",
-            "min_elevation",
-            "max_elevation",
-            "avg_power",
-            "max_power",
-            "aerobic_te",
-            "anaerobic_te",
-            "avg_stride_length",
-            "hr_zones",
-        ):
-            setattr(self, field, getattr(activity, field, None))
 
     def bbox(self):
         """Compute the smallest rectangle that contains the entire track (border box)."""

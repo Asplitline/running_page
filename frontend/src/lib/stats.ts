@@ -204,5 +204,5 @@ export const acwr = (activities: Activity[]): number | null => {
 // 有完整 GPS 轨迹的跑步次数 (首页地图卡片用)。
 // 注:location_country 在 CI 同步时因 SKIP_REVERSE_GEOCODE 恒为空，
 // 不能用于统计"城市数"，故改用轨迹覆盖率。
-export const tracksWithPolylineCount = (activities: Activity[]): number =>
-  activities.filter((a) => isRun(a) && !!a.summary_polyline).length;
+export const tracksWithGpsCount = (activities: Activity[]): number =>
+  activities.filter((a) => isRun(a) && a.has_gps).length;

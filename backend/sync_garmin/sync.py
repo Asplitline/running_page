@@ -27,21 +27,29 @@ from backend.sync_garmin.daily_metrics import (
 )
 from backend.sync_garmin.downloader import download_new_activities
 from backend.sync_garmin.token_audit import record_rotation, summarize
+from backend.synced_data_file_logger import load_synced_file_list
 from backend.utils import make_activities_file
 
 
-def get_downloaded_ids(folder):
-    """已下载文件名(去扩展名)= 已同步 id。"""
-    return [i.split(".")[0] for i in os.listdir(folder) if not i.startswith(".")]
+def get_downloaded_ids(folder, skip_imported=False):
+    """已下载 id。skip_imported 时把 imported.json 里的也算上,供没有 GPX 归档的 CI 用。"""
+    names = [*os.listdir(folder), *(load_synced_file_list() if skip_imported else [])]
+    return list({i.split(".")[0] for i in names if not i.startswith(".")})
 
 
 def run_sync(
-    secret, is_cn, is_only_running, tokenstore=None, email=None, password=None
+    secret,
+    is_cn,
+    is_only_running,
+    tokenstore=None,
+    email=None,
+    password=None,
+    skip_imported=False,
 ):
     if not os.path.exists(GPX_FOLDER):
         os.makedirs(GPX_FOLDER)
 
-    downloaded_ids = get_downloaded_ids(GPX_FOLDER)
+    downloaded_ids = get_downloaded_ids(GPX_FOLDER, skip_imported)
     if tokenstore:
         client = GarminClient.from_tokenstore(
             tokenstore,
@@ -120,6 +128,12 @@ def main():
         action="store_true",
         help="if is only for running",
     )
+    parser.add_argument(
+        "--skip-imported",
+        dest="skip_imported",
+        action="store_true",
+        help="不补下 imported.json 里已入库的活动(没有本地 GPX 归档时用,如 CI)",
+    )
     options = parser.parse_args()
     if not options.secret_string and not options.tokenstore:
         print("需要提供 secret_string 或 --tokenstore")
@@ -132,6 +146,7 @@ def main():
             tokenstore=options.tokenstore,
             email=options.email or os.getenv("GARMIN_EMAIL"),
             password=options.password or os.getenv("GARMIN_PASSWORD"),
+            skip_imported=options.skip_imported,
         )
     except GarminAuthError as e:
         print(f"\n{e}")

@@ -31,12 +31,9 @@ env:
   ATHLETE: aiyuanzi
   TITLE: Aiyuanzi Running
 
-  IGNORE_START_END_RANGE: 10 # Unit meter
-  IGNORE_POLYLINE: 'ktjrFoemeU~IorGq}DeB'
-  IGNORE_RANGE: 10 # Unit meter
   SAVE_DATA_IN_GITHUB_CACHE: false # if you deploy in the vercel, check the README
   DATA_CACHE_PREFIX: 'track_data'
-  TOKEN_CACHE_PREFIX: 'garmin_token'  # token 文件跨运行存活用
+  TOKEN_CACHE_PREFIX: 'garmin_token_sealed'  # 加密后的 token 跨运行存活用
   BUILD_GH_PAGES: true # If you do not need GitHub Page please set it to `false`
 
 jobs:
@@ -106,7 +103,6 @@ jobs:
         with:
           path: |
             assets
-            GPX_OUT
             backend/data.db
             src/static/activities.json
             imported.json
@@ -119,68 +115,22 @@ jobs:
       # 佳明 refresh token 每次刷新都会轮换(旧串可能被作废),寿命最长约 30 天。
       # 走 loads(串) 时轮换值只在内存、进程退出即丢,Secret 里永远是初始串 →
       # 30 天后必挂。改用文件模式 + Actions Cache 让轮换值跨运行存活。
+      # 公开仓库的缓存能被 fork PR 读到,所以只缓存密文,见 garmin_token_cache.sh。
       - name: Restore Garmin token cache
         id: token_cache
         uses: actions/cache/restore@v4
         with:
-          path: .garmin_token
-          # key 带 run_id 保证每次都是新 key(GitHub 不覆盖已存在的 key),
+          path: .garmin_token_sealed
+          # key 带 run_id 和 run_attempt 保证每次(含重跑)都是新 key(GitHub 不覆盖已存在的 key),
           # 靠 restore-keys 前缀回退到最近一份。
-          key: ${{ env.TOKEN_CACHE_PREFIX }}-${{ github.run_id }}
+          key: ${{ env.TOKEN_CACHE_PREFIX }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             ${{ env.TOKEN_CACHE_PREFIX }}-
 
-      # 写出 token 文件。两种情况会用 Secret 覆盖缓存里的文件:
-      #   1. 缓存无文件(首次运行 / cache 被回收,7 天不访问即回收)
-      #   2. Secret 内容变了 —— 说明人工重新生成过 token,缓存里那份已作废
-      #
-      # 情况 2 是必须的:失败运行也会 if:always() 存缓存,坏 token 会一直被
-      # 恢复;若只在"无文件"时才写 Secret,更新 Secret 将永远不生效,报错与
-      # 上次逐字节相同,极易误判成"重新生成也失败了"。
-      # 比对只用 SHA-256 指纹,不把 token 原文写进缓存。
-      - name: Bootstrap token file from secret
+      - name: Open Garmin token file
         env:
           GARMIN_SECRET_STRING_CN: ${{ secrets.GARMIN_SECRET_STRING_CN }}
-        run: |
-          set -euo pipefail
-          mkdir -p .garmin_token
-          token_file=.garmin_token/garmin_tokens.json
-          fp_file=.garmin_token/.secret_fingerprint
-
-          if [[ -n "${GARMIN_SECRET_STRING_CN:-}" ]]; then
-            secret_fp=$(printf '%s' "$GARMIN_SECRET_STRING_CN" | sha256sum | cut -d' ' -f1)
-          else
-            secret_fp=""
-          fi
-
-          if [[ -s "$token_file" ]]; then
-            # 有缓存文件:Secret 指纹一致则沿用(它可能已轮换,比 Secret 更新)
-            cached_fp=$(cat "$fp_file" 2>/dev/null || echo "")
-            if [[ -z "$secret_fp" || "$secret_fp" == "$cached_fp" ]]; then
-              echo "token 文件已从缓存恢复,跳过 bootstrap"
-              exit 0
-            fi
-            if [[ -z "$cached_fp" ]]; then
-              # 指纹机制上线前存的旧缓存。无从判断它与当前 Secret 是否同源,
-              # 保守起见按 Secret 为准重置一次,之后就有指纹可比了。
-              echo "::notice::缓存 token 无指纹记录(指纹机制上线前的旧缓存),按 Secret 重置一次"
-            else
-              echo "::notice::检测到 GARMIN_SECRET_STRING_CN 已更新,用新 Secret 覆盖缓存 token"
-            fi
-          fi
-
-          if [[ -z "$secret_fp" ]]; then
-            echo "::error::缓存无 token 文件,且 GARMIN_SECRET_STRING_CN 未配置,无法认证"
-            exit 1
-          fi
-
-          printf '%s' "$GARMIN_SECRET_STRING_CN" > "$token_file"
-          chmod 600 "$token_file"
-          # 指纹随 token 文件一起进缓存,供下次运行比对
-          printf '%s' "$secret_fp" > "$fp_file"
-          # Secret 换新后旧轮换史失去意义,清掉避免"已使用 N 天"读数误导
-          rm -f .garmin_token/garmin_token_audit.json
-          echo "已用 Secret bootstrap 出 token 文件"
+        run: .github/scripts/garmin_token_cache.sh open
 
       # token 文件体检:只暴露体征(长度/exp/能否解析 JSON),绝不打印 token 内容。
       # 体检对象是实际参与认证的文件,而非 Secret —— 文件可能来自缓存(已轮换过)。
@@ -277,7 +227,7 @@ jobs:
           SKIP_REVERSE_GEOCODE: 'true'
         run: |
           uv run python -m backend.sync_garmin.sync \
-            --tokenstore .garmin_token/garmin_tokens.json --is-cn --only-run
+            --tokenstore .garmin_token/garmin_tokens.json --is-cn --only-run --skip-imported
 
       - name: Apply Garmin 5 km workout (CN)
         if: github.event_name == 'workflow_dispatch' && inputs.workout_action == 'apply'
@@ -289,12 +239,19 @@ jobs:
 
       # 无条件回存:即使同步失败,刷新出的新 token 也必须留下 ——
       # 否则下次运行还是拿旧串,同一个错误会一直重复。
-      - name: Save Garmin token cache
+      - name: Seal Garmin token file
+        id: seal_token
         if: always() && steps.token_cache.outcome == 'success'
+        env:
+          GARMIN_SECRET_STRING_CN: ${{ secrets.GARMIN_SECRET_STRING_CN }}
+        run: .github/scripts/garmin_token_cache.sh seal
+
+      - name: Save Garmin token cache
+        if: always() && steps.seal_token.outputs.sealed == 'true'
         uses: actions/cache/save@v4
         with:
-          path: .garmin_token
-          key: ${{ env.TOKEN_CACHE_PREFIX }}-${{ github.run_id }}
+          path: .garmin_token_sealed
+          key: ${{ env.TOKEN_CACHE_PREFIX }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Push new runs
         if: inputs.workout_action != 'apply' && env.SAVE_DATA_IN_GITHUB_CACHE != 'true' && github.event.inputs.dry_run != 'true'
@@ -305,7 +262,7 @@ jobs:
           # 显式白名单而非 git add . —— token 文件绝不能进仓库。
           # .gitignore 已排除 .garmin_token/,这里是第二层保险。
           # 逐个 add:daily_metrics.json 等产物可能不存在,不能让整条 add 失败。
-          for path in GPX_OUT backend/data.db imported.json \
+          for path in backend/data.db imported.json \
                       frontend/src/static/activities.json \
                       frontend/src/static/daily_metrics.json \
                       src/static/activities.json; do
@@ -320,6 +277,11 @@ jobs:
           # 提交前核验:暂存区不得含任何 token 文件
           if git diff --cached --name-only | grep -qE 'garmin_token|\.garmin_token'; then
             echo "::error::暂存区检出 token 文件,拒绝提交"
+            exit 1
+          fi
+          # 原始轨迹含精确位置,同样不得进公开仓库
+          if git diff --cached --name-only --diff-filter=d | grep -qiE '\.(gpx|tcx|fit)$'; then
+            echo "::error::暂存区检出原始轨迹文件,拒绝提交"
             exit 1
           fi
           git commit -m 'update new runs'
